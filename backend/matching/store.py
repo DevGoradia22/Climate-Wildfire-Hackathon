@@ -45,6 +45,10 @@ def add_match(match: Match) -> Match:
     return match
 
 
+def remove_match(match_id: str) -> None:
+    del _matches[match_id]
+
+
 def add_review(item: ReviewItem) -> ReviewItem:
     _reviews[item.id] = item
     return item

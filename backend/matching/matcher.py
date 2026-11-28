@@ -135,7 +135,33 @@ def nearest_blocker(need: Need) -> str:
 
 
 def compare(event_id: str) -> Dict[str, dict]:
-    """Dry-run both modes on the current state. Nothing is stored."""
+    """Replay both modes from scratch: proposed (unclaimed) matches are set aside so both
+    modes see the same needs and offers, then everything is put back. Nothing is stored.
+
+    Needed because new needs and offers are matched as they arrive, so comparing only the
+    leftovers would almost always show zero for both modes.
+    """
+    proposed = [m for m in store.list_matches(event_id) if m.status == "proposed"]
+    need_status = {n.id: n.status for n in store.list_needs(event_id)}
+    offer_status = {o.id: o.status for o in store.list_offers(event_id)}
+    for m in proposed:
+        store.remove_match(m.id)
+        store.get_need(m.need_id).status = "open"
+    for o in store.list_offers(event_id, "exhausted"):
+        if store.remaining_capacity(o.id) > 0:
+            o.status = "open"
+    try:
+        return _compare_open(event_id)
+    finally:
+        for m in proposed:
+            store.add_match(m)
+        for n in store.list_needs(event_id):
+            n.status = need_status[n.id]
+        for o in store.list_offers(event_id):
+            o.status = offer_status[o.id]
+
+
+def _compare_open(event_id: str) -> Dict[str, dict]:
     open_needs = store.list_needs(event_id, "open")
     health_total = sum(is_health(n) for n in open_needs)
     high_total = sum(geo.access_barrier(n.community, event_id) >= HIGH_BARRIER for n in open_needs)
