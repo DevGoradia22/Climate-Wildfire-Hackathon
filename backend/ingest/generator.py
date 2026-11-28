@@ -168,9 +168,10 @@ def _render_need_text(
     # reddit
     proxy = "Posting on behalf of a neighbour without internet — " if submitted_by_proxy else ""
     extra = f" Important: {flag_str}." if flag_str else ""
+    verb = "urgently need" if urgency == "immediate" else "need"
     return (
         f"{proxy}Evacuated from {community} (household of {household_size}). "
-        f"We urgently need {need_str} {urg_cue}.{extra}"
+        f"We {verb} {need_str} {urg_cue}.{extra}"
     )
 
 
