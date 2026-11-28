@@ -103,17 +103,45 @@ def reason(need: Need, offer: Offer, left_after: int) -> str:
             f"{left_after} of {offer.capacity} left.")
 
 
+def _release_proposed(event_id: str) -> List[Match]:
+    """Take every proposed (not yet claimed) match out of the store and reopen its need and
+    any offer that gets capacity back. Returns the removed matches."""
+    proposed = [m for m in store.list_matches(event_id) if m.status == "proposed"]
+    for m in proposed:
+        store.remove_match(m.id)
+        store.get_need(m.need_id).status = "open"
+    for o in store.list_offers(event_id, "exhausted"):
+        if store.remaining_capacity(o.id) > 0:
+            o.status = "open"
+    return proposed
+
+
 def run(event_id: str, mode: str = "optimal") -> List[Match]:
-    """Plan, then commit: store Matches, update statuses, refresh weak-fit reviews."""
+    """Plan, then commit: store Matches, update statuses, refresh weak-fit reviews.
+
+    Optimal mode re-plans every proposed match, not just the new arrivals, so a need that
+    arrives later can take an offer from a weaker proposed match (the accessible van goes
+    to the wheelchair user even if a car user posted first). Claimed matches never move.
+    A pair that survives keeps its match id. Returns only matches that are new this run.
+    """
     with store.lock:
+        previous = {}
+        if mode == "optimal":
+            previous = {(m.need_id, m.offer_id): m for m in _release_proposed(event_id)}
         created = []
         for p in PLANNERS[mode](event_id):
             left_after = store.remaining_capacity(p.offer.id) - p.need.household_size
-            created.append(store.add_match(Match(
-                id=f"m_{uuid.uuid4().hex[:10]}", need_id=p.need.id, offer_id=p.offer.id,
+            kept = previous.get((p.need.id, p.offer.id))
+            match = Match(
+                id=kept.id if kept else f"m_{uuid.uuid4().hex[:10]}",
+                need_id=p.need.id, offer_id=p.offer.id,
                 units=p.need.household_size, score=round(p.score, 3),
                 reason=reason(p.need, p.offer, left_after), mode=mode,
-            )))
+                **({"created_at": kept.created_at} if kept else {}),
+            )
+            store.add_match(match)
+            if not kept:
+                created.append(match)
             p.need.status = "matched"
             if left_after <= 0:
                 p.offer.status = "exhausted"
@@ -160,15 +188,9 @@ def compare(event_id: str) -> Dict[str, dict]:
     leftovers would almost always show zero for both modes.
     """
     with store.lock:  # other requests must not see the temporary state
-        proposed = [m for m in store.list_matches(event_id) if m.status == "proposed"]
         need_status = {n.id: n.status for n in store.list_needs(event_id)}
         offer_status = {o.id: o.status for o in store.list_offers(event_id)}
-        for m in proposed:
-            store.remove_match(m.id)
-            store.get_need(m.need_id).status = "open"
-        for o in store.list_offers(event_id, "exhausted"):
-            if store.remaining_capacity(o.id) > 0:
-                o.status = "open"
+        proposed = _release_proposed(event_id)
         try:
             return _compare_open(event_id)
         finally:
