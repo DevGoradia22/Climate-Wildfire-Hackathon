@@ -160,7 +160,14 @@ def need_counts(event_id: str) -> Dict[str, int]:
 
 
 def ingest(item: Union[Need, Offer]) -> Union[Need, Offer]:
-    """Route one parsed item (escalation / review) and store it with its review, if any."""
+    """Route one parsed item (escalation / review) and store it with its review, if any.
+
+    An item that is already stored (the synthetic feed loops back to its first post) is
+    returned as it is, so its status and matches are never reset.
+    """
+    existing = _needs.get(item.id) or _offers.get(item.id)
+    if existing is not None:
+        return existing
     review = route(item)
     if review:
         add_review(review)

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Contacts, resources and project notes · Ember Relief Hub</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500;600&display=swap">
@@ -186,15 +187,15 @@ footer{padding:28px 0 40px;color:var(--page-mute);font-size:14px}
         <table>
           <thead><tr><th>Feature</th><th>Status</th></tr></thead>
           <tbody>
-            <tr><td>Action queue ranked by urgency, health severity, proximity and fit, with "why it's here"</td><td class="ok">On the board</td></tr>
-            <tr><td>Helper filters: what I can offer, where, how far</td><td class="ok">On the board</td></tr>
-            <tr><td>Attention ranking: requests no one has opened move up</td><td class="ok">On the board</td></tr>
-            <tr><td>"I'll help" claim to reduce duplicate responses</td><td class="ok">On the board</td></tr>
+            <tr><td>Posts from social channels read automatically into needs and offers, with a live feed</td><td class="ok">On the board</td></tr>
+            <tr><td>Priority queue ranked by urgency, health, and how hard the community is to reach, with "why it's ranked here"</td><td class="ok">On the board</td></tr>
+            <tr><td>Coordinated matching: needs and offers paired for the best result across everyone, not first come, first served</td><td class="ok">On the board</td></tr>
+            <tr><td>Helpers accept or decline suggested matches; the person who asked confirms</td><td class="ok">On the board</td></tr>
+            <tr><td>Medical needs (oxygen, dialysis, stretcher) sent to formal services, never to volunteers</td><td class="ok">On the board</td></tr>
             <tr><td>Possibly offline areas: no reports, may need checking</td><td class="ok">On the board</td></tr>
-            <tr><td>Live situation updates from people on the ground</td><td class="ok">On the board</td></tr>
-            <tr><td>Proxy submissions ("submitting for someone else")</td><td class="plan">Next</td></tr>
+            <tr><td>Proxy submissions ("posting for someone who isn't online")</td><td class="ok">On the board</td></tr>
+            <tr><td>Spam reports; unclear posts tagged "Unverified"</td><td class="ok">On the board</td></tr>
             <tr><td>Print and read-aloud view of offers for reception centres</td><td class="plan">Next</td></tr>
-            <tr><td>Verified information panel; weekly activity timeline</td><td class="plan">Next</td></tr>
             <tr><td>Phone and SMS intake</td><td class="plan">Next</td></tr>
           </tbody>
         </table>
@@ -214,7 +215,7 @@ footer{padding:28px 0 40px;color:var(--page-mute);font-size:14px}
       </div>
       <div class="card">
         <h3>Health needs are nearly invisible</h3>
-        <p>Rows whose main aid type is health or accessibility, compared with the most common type:</p>
+        <p>Rows whose main aid type is health or accessibility, compared with the most common main type:</p>
         <div class="bars" id="aidBars"></div>
         <p style="margin-top:10px">This is itself a finding: health and mobility needs are buried or missing on social media, which is why the board weights them first and flags quiet areas.</p>
       </div>
@@ -231,12 +232,9 @@ footer{padding:28px 0 40px;color:var(--page-mute);font-size:14px}
       <div class="card">
         <h3>Other data sources</h3>
         <ul class="bul">
-          <li>Canadian Wildland Fire Information System (CWFIS)</li>
-          <li>Alberta Open Wildfire Maps and Data</li>
-          <li>National Burned Area Composite (NBAC) perimeters</li>
-          <li>OpenStreetMap; map tiles by Esri</li>
-          <li>Statistics Canada census populations</li>
-          <li>The Canadian Disaster Database</li>
+          <li>National Burned Area Composite (NBAC) fire perimeters, Natural Resources Canada</li>
+          <li>Canadian Geographical Names Database (community locations)</li>
+          <li>Map tiles by Esri; OpenStreetMap contributors</li>
         </ul>
         <p class="cite" style="margin-top:10px"><b>Cite as:</b> Wildfire Collective Hackathon mutual-aid dataset, release dated Nov 24, 2026, naming the event_id values used.</p>
       </div>
@@ -255,7 +253,7 @@ footer{padding:28px 0 40px;color:var(--page-mute);font-size:14px}
           <li>Summerland 2026 has no fire perimeter, so spatial joins return nothing for it.</li>
           <li>Burned-area perimeters are historical (NBAC); a live version would use a current perimeter feed.</li>
           <li>Community coordinates are approximate; use distance bands, not exact kilometres.</li>
-          <li>The board's posts, populations, fires and cell towers are sample data for a simulated evacuation.</li>
+          <li>The posts, needs and offers on the board are synthetic, generated for the demo. The fire perimeter and community locations are real (Northern Saskatchewan, 2025).</li>
         </ul>
       </div>
       <div class="card">
@@ -284,7 +282,7 @@ footer{padding:28px 0 40px;color:var(--page-mute);font-size:14px}
   };
   bars('dirBars', [['Reports on aid', 89], ['Request', 43], ['Offer', 39], ['Coordination', 32], ['Both', 5]]);
   bars('urgBars', [['Short term', 94], ['Immediate', 68], ['Ongoing recovery', 38], ['Not applicable', 8]]);
-  bars('aidBars', [['Information / navigation', 86], ['Chronic-care medication', 5], ['Medical / health', 3], ['Accessible transport', 1], ['Mobility / disability', 0]], 208,
+  bars('aidBars', [['Accommodation', 45], ['Chronic-care medication', 5], ['Medical / health', 3], ['Accessible transport', 0], ['Mobility / disability', 0]], 208,
     ['Chronic-care medication', 'Medical / health', 'Accessible transport', 'Mobility / disability']);
 }
 </script>

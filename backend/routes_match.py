@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend import geo
-from backend.ingest.feed import next_post
+from backend.ingest.feed import next_post, reset_feed
 from backend.ingest.parser import parse
 from backend.matching import matcher, store
 from backend.matching.routing import is_unverified
@@ -152,9 +152,7 @@ def create_offer(body: OfferIn):
 def tick(event_id: str = DEMO_EVENT):
     """Live demo: the next synthetic post arrives, is parsed, routed and matched."""
     post = store.add_post(next_post(event_id))
-    items = parse(post)
-    for item in items:
-        store.ingest(item)
+    items = [store.ingest(item) for item in parse(post)]
     new_matches = matcher.run(event_id)  # before reading notes, so weak-fit notes are included
     return {
         "post": post.model_dump(exclude={"truth"}),  # the answer key never leaves the server
@@ -167,8 +165,10 @@ def tick(event_id: str = DEMO_EVENT):
 @router.post("/reset")
 @_locked
 def reset(event_id: str = DEMO_EVENT, seed: int = Query(0, ge=0)):
-    """Clear all data, then load `seed` synthetic posts and run optimal matching."""
+    """Clear all data, restart the synthetic feed from its first post, then load `seed`
+    posts and run optimal matching."""
     store.reset()
+    reset_feed(event_id)
     store.seed(event_id, seed)
     matches = matcher.run(event_id)
     return {"needs": len(store.list_needs(event_id)), "offers": len(store.list_offers(event_id)),

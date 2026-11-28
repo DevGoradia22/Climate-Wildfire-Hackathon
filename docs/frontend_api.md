@@ -1,9 +1,13 @@
 # Frontend API guide
 
 For the frontend team and their AI agents. Read sections 1–3 before building anything. Every
-example response in sections 4–5 was captured from the running backend (Person B's code with
-Person A's stubs). Section 8 (Person A's endpoints) is taken from A's code in pull request #2,
-not yet captured live.
+example response was captured from the running backend. Sections 4–5 were captured before
+Person A's code was merged, so the post ids look like `post_stub_1` and every
+`hard_to_reach` is 0.5; the shapes are unchanged. Section 8 was captured on `main` with both
+halves merged.
+
+The dashboard built on this API is in `ember-relief-hub/` and is served at
+`http://127.0.0.1:8000/board/`.
 
 ---
 
@@ -42,10 +46,10 @@ automatically**, so help goes to whoever needs it most, not whoever posted first
 ## 3. Running the backend
 
 ```bash
-git fetch origin && git checkout backend-b      # or main, once both backend PRs are merged
+git checkout main && git pull
 python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 git lfs install && git lfs pull --include="data/*.csv,data/*.json"
-uvicorn backend.app:app --reload                # http://127.0.0.1:8000
+uvicorn backend.app:app --reload                # API at http://127.0.0.1:8000, board at /board/
 ```
 
 - Interactive docs with every endpoint and schema: **http://127.0.0.1:8000/docs**
@@ -156,7 +160,7 @@ The main object the screens show: a Need plus everything needed to display it.
   "state": "Waiting for a helper",
   "notes": [
     "Unverified: the post was hard to read automatically. Check details before acting.",
-    "No feasible offer yet: nobody has offered medication refill."
+    "No helper yet: nobody has offered medication refill."
   ],
   "post_text": "auntie in PN needs her pills 2 of us no ride",
   "match": null
@@ -167,7 +171,7 @@ The main object the screens show: a Need plus everything needed to display it.
   "Immediate", "Health ×2", "Hard to reach +0.5", "No vehicle", "Medication".
   **`hard_to_reach` is our remote-area signal**: 0 to 1, from distance to the nearest host
   town and closeness to the fire. Make it prominent; above 0.6 label it "Remote / hard to
-  reach". (Until Person A's code is merged every community is 0.5.)
+  reach". On the demo feed it ranges from about 0.48 to 0.81.
 - **`state`**: one ready-to-show line. Possible values:
   "Needs medical services, not a volunteer", "Waiting for a helper",
   "Helper suggested, waiting for them to accept",
@@ -180,7 +184,7 @@ The main object the screens show: a Need plus everything needed to display it.
 ### Note (in `tick` responses)
 ```json
 {"id": "rev_weak_post_stub_1_n1", "need_id": "post_stub_1_n1", "offer_id": null,
- "reason": "weak_fit", "note": "No feasible offer yet: nobody has offered medication refill.",
+ "reason": "weak_fit", "note": "No helper yet: nobody has offered medication refill.",
  "created_at": "2026-11-28T17:26:38.341153Z"}
 ```
 `reason`: `clinical_escalation` (medical), `low_confidence` (unverified), `weak_fit` (no
@@ -244,7 +248,7 @@ The next synthetic social post arrives, is parsed, routed and matched. Drives th
 {
   "post":  {"id": "post_stub_1", "channel": "sms", "text": "need insulin refill, evacuated from Creighton, family of 3, no car", "...": "..."},
   "items": [{"id": "post_stub_1_n1", "aid_type": "chronic_care_medication", "status": "open", "parse_confidence": 0.9, "...": "..."}],
-  "notes": [{"reason": "weak_fit", "note": "No feasible offer yet: nobody has offered medication refill.", "...": "..."}],
+  "notes": [{"reason": "weak_fit", "note": "No helper yet: nobody has offered medication refill.", "...": "..."}],
   "new_matches": []
 }
 ```
@@ -470,8 +474,8 @@ Plain lists for the map and counts. `POST /match/run` exists for debugging only.
    this"** button → `POST /matches/{match.id}/confirm`.
 4. Small "This is medical" link → escalate.
 
-Community dropdown: from `GET /events/{id}/map` → `communities[].name` (section 8). Until
-that is merged, hard-code the Northern Saskatchewan list from `data/communities.csv`:
+Community dropdown: from `GET /events/{id}/map` → `communities[].name` (section 8). For
+Northern Saskatchewan that gives:
 - Evacuated: Creighton, Denare Beach, La Ronge, Air Ronge, Lac La Ronge Indian Band,
   Pelican Narrows, East Trout Lake, Whelan Bay, Cumberland House, Buffalo Narrows, Weyakwin,
   Timber Bay, Sucker River, Stanley Mission, Brabant Lake
@@ -486,25 +490,28 @@ Hackathon mutual-aid dataset, release Nov 24, 2026".
 
 ---
 
-## 8. Person A endpoints (from A's PR #2, not merged yet)
+## 8. Person A endpoints
 
-Shapes read from A's code, not captured live. Build against them; run `backend-a` (or `main`
-after the merge) to get real data.
+Captured on `main` after `POST /reset?seed=20`.
 
 ### `GET /events/{event_id}/map`
 ```json
 {
   "event_id": "sk_2025_north",
-  "perimeter": {"type": "FeatureCollection", "features": ["... simplified fire perimeter ..."]},
+  "perimeter": {"type": "FeatureCollection", "features": ["... 1 MultiPolygon, about 2 MB ..."]},
   "note": null,
   "communities": [
     {"name": "Creighton", "event_id": "sk_2025_north", "province": "SK", "role": "evacuated",
-     "lat": 0.0, "lon": 0.0, "distance_band": "inside_or_adjacent", "point_type": "TOWN",
-     "needs_received": 2, "quiet": false}
+     "lat": 54.75375, "lon": -101.89871, "distance_band": "inside_or_adjacent", "point_type": "TOWN",
+     "needs_received": 1, "quiet": true}
   ]
 }
 ```
-(`lat`/`lon` placeholders here; the real values come from `data/communities.csv`.)
+- **This call takes about 0.5 s** (it reads the perimeter file every time). Call it once at
+  startup and use the quiet-communities endpoint for updates.
+- The perimeter covers the whole 2025 Saskatchewan season, so fit the map to the
+  communities, not to the perimeter. It has thousands of parts: draw it with a canvas
+  renderer.
 - `perimeter` is GeoJSON, or null with a `note` (e.g. Summerland has no perimeter).
 - **Join B's data by community name**: needs/offers have `community`, matches have
   `need_community` / `offer_community`.
@@ -529,19 +536,28 @@ Map layers:
 
 ### `GET /events/{event_id}/quiet-communities`
 ```json
-[{"community": "Stanley Mission", "distance_band": "0-25km", "needs_received": 0,
-  "access_barrier": 0.7, "note": "..."}]
+[{"community": "Sucker River", "distance_band": "inside_or_adjacent", "needs_received": 0,
+  "access_barrier": 0.773,
+  "note": "No reports, may need checking. Contact a coordinator, do not travel into the fire zone."}]
 ```
-Sorted by `access_barrier` (most remote first). (Values illustrative.) A's current note text
-still says "Contact a coordinator". Show the rule 4 wording from section 2 instead, until A
-updates it.
+Sorted by `access_barrier` (most remote first); 11 communities on the 20-post demo. The `note`
+still mentions a coordinator, which we no longer have: show the rule 4 wording from section 2
+instead.
 
 ### `GET /insights/summary?event_id=` and `GET /insights/coverage`
 Real-data aggregates only, for the Context screen.
+- `summary`: `{event_id, total_rows, by_direction, by_aid_type, by_urgency, by_date_week, citation}`.
+  For `sk_2025_north`: 11 rows; by direction request 4, reports_on_aid 3, coordination 3, offer 1.
+- `coverage`: `{caveat, events: [{event_id, csv_rows, evacuated_communities, rows_per_evacuated_community}]}`.
+  For `sk_2025_north`: 11 rows, 15 evacuated communities, 0.73 rows per community.
 
 ### `POST /ingest` and `GET /feed/peek`
 - `POST /ingest` body `{text, channel, event_id}` returns parsed Needs/Offers **without
-  storing them**. Use for a "paste a post, see how it's read" demo box.
+  storing them**. "need insulin asap, family of 4, evacuated from Pelican Narrows, no car"
+  comes back as a Need: Pelican Narrows, `chronic_care_medication`, immediate, household 4,
+  flags medication + no_vehicle, confidence 1.0. The board's **I need help** tab uses it to
+  fill in the form. The parser is keyword-based: on unusual wording it can misread the post,
+  which is why the form shows the result for the person to check.
 - `GET /feed/peek` returns `{post, parsed}` for the next feed post without consuming it.
 
 ---
@@ -560,9 +576,6 @@ Real-data aggregates only, for the Context screen.
 
 ## 10. Known limits right now
 
-- Until Person A's PR is merged: every tick is the same insulin post, every pair is "far",
-  every `hard_to_reach` is 0.5 (no `barrier_high` group, `high_barrier_*` are 0), nothing
-  counts as inside the fire zone, and the map, quiet and insights endpoints are missing.
-- `/reset` can't restart A's feed from the first post until it calls A's `reset_feed()`
-  (after the merge).
+- The synthetic feed has 80 posts and then loops. A looped post is ignored (it is already on
+  the board), so ticks after post 80 add nothing new; use `/reset` to start over.
 - Data is lost on server restart.

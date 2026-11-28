@@ -84,7 +84,7 @@ AID_LABELS = {
     "mobility_disability_support": "mobility support",
     "information_navigation": "information",
     "emotional_social_support": "emotional support",
-    "medical_health": "medical",
+    "medical_health": "medical help",
     "equipment_tools": "equipment",
 }
 
@@ -161,7 +161,7 @@ def flag_weak_fits(event_id: str) -> List[ReviewItem]:
     flagged = []
     for need in store.list_needs(event_id, "open"):
         if need.id not in best:
-            note = "No feasible offer yet: " + nearest_blocker(need)
+            note = "No helper yet: " + nearest_blocker(need)
         elif best[need.id] < WEAK_FIT_RATIO * top:
             note = "Only distant or weak offers so far; more local help is needed."
         else:
@@ -171,13 +171,28 @@ def flag_weak_fits(event_id: str) -> List[ReviewItem]:
     return flagged
 
 
+# Plain wording for the rule a blocked need runs into, most specific first. The keys are the
+# start of the strings rules.violation() returns.
+_BLOCKERS = [
+    ("not enough capacity", "no offer of this kind has room for a household of {size}."),
+    ("need requires an accessible vehicle", "no offer of this kind is wheelchair accessible."),
+    ("offer is inside the fire zone", "the only offers of this kind are inside the fire area."),
+    ("the helper declined", "the helpers offering this have declined."),
+    ("offer is exhausted", "every offer of this kind is already in use."),
+]
+
+
 def nearest_blocker(need: Need) -> str:
-    """Why the most relevant offer (same aid type if any) can't take this need."""
-    offers = store.list_offers(need.event_id)
-    same_type = [o for o in offers if need.aid_type in o.aid_types]
+    """Why no offer of the right kind can take this need, in plain words."""
+    same_type = [o for o in store.list_offers(need.event_id)
+                 if need.aid_type in o.aid_types and o.status != "withdrawn"]
     if not same_type:
         return f"nobody has offered {aid_label(need.aid_type)}."
-    return rules.violation(need, same_type[0]) or "capacity is taken by other matches."
+    found = [rules.violation(need, o) or "" for o in same_type]
+    for start, text in _BLOCKERS:
+        if any(v.startswith(start) for v in found):
+            return text.format(size=need.household_size)
+    return "the offers of this kind are taken by other matches."
 
 
 def compare(event_id: str) -> Dict[str, dict]:

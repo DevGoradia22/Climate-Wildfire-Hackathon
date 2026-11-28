@@ -39,10 +39,11 @@ The full flow, with diagrams and the scoring explained: [docs/backend_flow.md](d
 | `backend/ingest/`, `backend/geo.py` | Synthetic feed, parser, community and fire geography |
 | `backend/matching/` | Store, routing, hard rules, scoring, matcher |
 | `backend/routes_*.py` | HTTP endpoints |
+| `ember-relief-hub/` | The dashboard (map, priority queue, I can help, I need help, live feed) |
 | `data/` | Hackathon dataset, context files and their documentation (Git LFS) |
 | `docs/` | Flowcharts and the frontend API guide |
 
-## Run the backend
+## Run it
 
 Tested on Python 3.9. Requires [Git LFS](https://git-lfs.com).
 
@@ -54,8 +55,10 @@ pip install -r requirements.txt
 uvicorn backend.app:app --reload
 ```
 
-Open http://127.0.0.1:8000/docs for every endpoint. To load demo data, call
-`POST /reset?seed=20`, then `POST /tick` to simulate each new post.
+Then open:
+- **http://127.0.0.1:8000/board/**: the dashboard. On an empty board, press **Load 60 demo
+  posts**, then turn on the live feed. More in [ember-relief-hub/README.md](ember-relief-hub/README.md).
+- http://127.0.0.1:8000/docs: every API endpoint.
 
 ## Documentation
 
@@ -63,6 +66,7 @@ Open http://127.0.0.1:8000/docs for every endpoint. To load demo data, call
 |---|---|
 | [docs/backend_flow.md](docs/backend_flow.md) | How a post becomes a match, with diagrams |
 | [docs/frontend_api.md](docs/frontend_api.md) | Endpoints, example responses and screen layouts |
+| [ember-relief-hub/README.md](ember-relief-hub/README.md) | The dashboard: what's on it and a demo script |
 | [plan_backend.md](plan_backend.md) | Build plan and how the backend work was split |
 | [Data dictionary](data/Wildfire%20Mutual%20Aid%20Dataset%20%E2%80%94%20Data%20Dictionary.pdf), [Data sources](data/Wildfire%20Mutual%20Aid%20Dataset%20%E2%80%94%20Data%20Sources.pdf) | The dataset's columns, sources and terms |
 
