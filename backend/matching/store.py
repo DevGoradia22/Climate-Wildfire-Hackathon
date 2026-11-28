@@ -9,6 +9,7 @@ from typing import Dict, List, Optional, Union
 
 from backend.ingest.feed import next_post
 from backend.ingest.parser import parse
+from backend.matching.routing import route
 from backend.models import Match, Need, Offer, Post, ReviewItem
 
 _needs: Dict[str, Need] = {}
@@ -99,12 +100,20 @@ def need_counts(event_id: str) -> Dict[str, int]:
     return dict(Counter(n.community for n in _needs.values() if n.event_id == event_id))
 
 
+def ingest(item: Union[Need, Offer]) -> Union[Need, Offer]:
+    """Route one parsed item (escalation / review) and store it with its review, if any."""
+    review = route(item)
+    if review:
+        add_review(review)
+    return add_item(item)
+
+
 def seed(event_id: str, n: int) -> List[Post]:
-    """Pull n posts from the synthetic feed, parse them and store the results."""
+    """Pull n posts from the synthetic feed, parse, route and store the results."""
     posts = []
     for _ in range(n):
         post = next_post(event_id)
         for item in parse(post):
-            add_item(item)
+            ingest(item)
         posts.append(post)
     return posts
