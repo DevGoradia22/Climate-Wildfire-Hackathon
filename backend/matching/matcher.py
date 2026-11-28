@@ -1,0 +1,155 @@
+"""B5: pick which needs get which offers. OWNER: Person B.
+
+Two modes over the same feasible pairs:
+- optimal: choose all pairs at once to maximise total score (an integer program, solved
+  with scipy's milp). This can leave a nearby offer for a later, more urgent need.
+- greedy: first come, first served; each need in arrival order takes its best offer.
+"""
+
+import uuid
+from typing import Dict, List, NamedTuple
+
+import numpy as np
+from scipy.optimize import Bounds, LinearConstraint, milp
+
+from backend import geo
+from backend.matching import rules, store
+from backend.matching.scoring import HIGH_BARRIER, fit, is_health, score
+from backend.models import Match, Need, Offer, ReviewItem
+
+WEAK_FIT_RATIO = 0.25
+
+
+class Pair(NamedTuple):
+    need: Need
+    offer: Offer
+    score: float
+
+
+def candidate_pairs(event_id: str) -> List[Pair]:
+    needs = store.list_needs(event_id, "open")
+    offers = store.list_offers(event_id, "open")
+    return [Pair(n, o, score(n, o)) for n in needs for o in offers if rules.feasible(n, o)]
+
+
+def plan_optimal(event_id: str) -> List[Pair]:
+    pairs = candidate_pairs(event_id)
+    if not pairs:
+        return []
+    need_ids = sorted({p.need.id for p in pairs})
+    offer_ids = sorted({p.offer.id for p in pairs})
+    rows = []  # one row per need (≤ 1 offer), then one per offer (units ≤ capacity)
+    for nid in need_ids:
+        rows.append([1.0 if p.need.id == nid else 0.0 for p in pairs])
+    for oid in offer_ids:
+        rows.append([float(p.need.household_size) if p.offer.id == oid else 0.0 for p in pairs])
+    upper = [1.0] * len(need_ids) + [float(store.remaining_capacity(o)) for o in offer_ids]
+
+    result = milp(
+        c=-np.array([p.score for p in pairs]),  # milp minimises, we want max score
+        constraints=LinearConstraint(np.array(rows), -np.inf, np.array(upper)),
+        integrality=np.ones(len(pairs)),
+        bounds=Bounds(0, 1),
+    )
+    if not result.success:
+        raise RuntimeError(f"matching solver failed: {result.message}")
+    return [p for p, x in zip(pairs, result.x) if x > 0.5]
+
+
+def plan_greedy(event_id: str) -> List[Pair]:
+    by_need: Dict[str, List[Pair]] = {}
+    for p in candidate_pairs(event_id):
+        by_need.setdefault(p.need.id, []).append(p)
+    left = {}
+    chosen = []
+    for options in sorted(by_need.values(), key=lambda ps: ps[0].need.created_at):
+        need = options[0].need
+        for p in sorted(options, key=lambda p: (fit(need, p.offer), p.score), reverse=True):
+            cap = left.setdefault(p.offer.id, store.remaining_capacity(p.offer.id))
+            if cap >= need.household_size:
+                left[p.offer.id] = cap - need.household_size
+                chosen.append(p)
+                break
+    return chosen
+
+
+PLANNERS = {"optimal": plan_optimal, "greedy": plan_greedy}
+
+
+def reason(need: Need, offer: Offer, left_after: int) -> str:
+    tier = geo.community_tier(need.community, offer.community, need.event_id)
+    flags = [f.replace("_", " ") for f in need.health_flags]
+    detail = ", ".join([need.urgency.replace("_", " ")] + flags)
+    who = f"household of {need.household_size}" if need.household_size > 1 else "1 person"
+    return (f"{need.aid_type.replace('_', ' ').capitalize()} need in {need.community} "
+            f"({detail}, {who}) matched to an offer in {offer.community} ({tier}); "
+            f"{left_after} of {offer.capacity} left.")
+
+
+def run(event_id: str, mode: str = "optimal") -> List[Match]:
+    """Plan, then commit: store Matches, update statuses, refresh weak-fit reviews."""
+    created = []
+    for p in PLANNERS[mode](event_id):
+        left_after = store.remaining_capacity(p.offer.id) - p.need.household_size
+        created.append(store.add_match(Match(
+            id=f"m_{uuid.uuid4().hex[:10]}", need_id=p.need.id, offer_id=p.offer.id,
+            units=p.need.household_size, score=round(p.score, 3),
+            reason=reason(p.need, p.offer, left_after), mode=mode,
+        )))
+        p.need.status = "matched"
+        if left_after <= 0:
+            p.offer.status = "exhausted"
+    if mode == "optimal":
+        flag_weak_fits(event_id)
+    return created
+
+
+def flag_weak_fits(event_id: str) -> List[ReviewItem]:
+    """Open needs with no feasible offer, or whose best offer scores < 25% of the top pair."""
+    store.clear_reviews(event_id, "weak_fit")
+    pairs = candidate_pairs(event_id)
+    top = max((p.score for p in pairs), default=0.0)
+    best: Dict[str, float] = {}
+    for p in pairs:
+        best[p.need.id] = max(best.get(p.need.id, 0.0), p.score)
+    flagged = []
+    for need in store.list_needs(event_id, "open"):
+        if need.id not in best:
+            note = "No feasible offer yet: " + nearest_blocker(need)
+        elif best[need.id] < WEAK_FIT_RATIO * top:
+            note = "Only weak offers available; consider a coordinator call."
+        else:
+            continue
+        flagged.append(store.add_review(ReviewItem(
+            id=f"rev_weak_{need.id}", need_id=need.id, reason="weak_fit", note=note)))
+    return flagged
+
+
+def nearest_blocker(need: Need) -> str:
+    """Why the most relevant offer (same aid type if any) can't take this need."""
+    offers = store.list_offers(need.event_id)
+    same_type = [o for o in offers if need.aid_type in o.aid_types]
+    if not same_type:
+        return f"nobody has offered {need.aid_type.replace('_', ' ')}."
+    return rules.violation(need, same_type[0]) or "capacity is taken by other matches."
+
+
+def compare(event_id: str) -> Dict[str, dict]:
+    """Dry-run both modes on the current state. Nothing is stored."""
+    open_needs = store.list_needs(event_id, "open")
+    health_total = sum(is_health(n) for n in open_needs)
+    high_total = sum(geo.access_barrier(n.community, event_id) >= HIGH_BARRIER for n in open_needs)
+    out = {}
+    for mode, planner in PLANNERS.items():
+        chosen = planner(event_id)
+        out[mode] = {
+            "needs_served": len(chosen),
+            "needs_open": len(open_needs),
+            "health_served": sum(is_health(p.need) for p in chosen),
+            "health_open": health_total,
+            "high_barrier_served": sum(
+                geo.access_barrier(p.need.community, event_id) >= HIGH_BARRIER for p in chosen),
+            "high_barrier_open": high_total,
+            "total_score": round(sum(p.score for p in chosen), 3),
+        }
+    return out

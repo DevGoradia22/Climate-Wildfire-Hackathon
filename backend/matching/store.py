@@ -89,6 +89,13 @@ def list_reviews(event_id: str) -> List[ReviewItem]:
     return [r for r in _reviews.values() if event_of(r) == event_id]
 
 
+def clear_reviews(event_id: str, reason: str) -> None:
+    """Drop this event's review items with this reason (used to refresh weak-fit flags)."""
+    for r in list_reviews(event_id):
+        if r.reason == reason:
+            del _reviews[r.id]
+
+
 def remaining_capacity(offer_id: str) -> int:
     """Offer capacity minus units already used by its matches (proposed or claimed)."""
     used = sum(m.units for m in _matches.values() if m.offer_id == offer_id)
