@@ -1,51 +1,57 @@
 # Frontend API guide
 
 For the frontend team and their AI agents. Read sections 1–3 before building anything. Every
-example response below was captured from the running backend (Person B's code with Person A's
-stubs), unless it is marked **planned**.
+example response in sections 4–5 was captured from the running backend (Person B's code with
+Person A's stubs). Section 8 (Person A's endpoints) is taken from A's code in pull request #2,
+not yet captured live.
 
 ---
 
-## 1. What the product is (so the screens are right)
+## 1. What the product is
 
-The challenge: aggregate messy health requests and offers that people post **on social
-channels**, parse them, match needs to offers, and give coordinators one place to act.
+People affected by a wildfire post what they need and what they can offer on social media.
+Our tool collects those posts, works out what each one says, and **matches needs to offers
+automatically**, so help goes to whoever needs it most, not whoever posted first.
 
-- **The main screen is a coordinator dashboard**: a live feed of incoming posts, the action
-  queue, a map, and the "optimal vs first-come" comparison. Build this first.
-- Users posting through our own form is a **secondary** channel (for someone posting on behalf
-  of a person who is offline). It is a small modal or side panel, never the home screen.
+- **Community-based, no coordinator.** Helpers and evacuees act directly. The system decides
+  who should help whom; people accept, decline or confirm.
+- **Our two differentiators. Make them visible on every screen:**
+  1. **Remote areas.** Communities that are far from host towns or close to the fire get
+     higher priority (`hard_to_reach`), and quiet communities near the fire are flagged.
+  2. **Smarter priority matching.** Matches are chosen for the best outcome across everyone
+     (health needs, urgency, remoteness), not first come, first served. The
+     "Coordinated vs first-come" panel proves it.
+- **Three screens:** Overview (public board), I can help, I need help (section 7).
 - Everything is synthetic demo data. The real research dataset is never shown row by row.
 
 ## 2. Rules the UI must follow
 
-1. Show a visible **"Synthetic demo data"** label on every screen that shows needs, offers,
-   posts or matches. Every object also has `"synthetic": true`.
+1. Show a visible **"Synthetic data"** label on every screen with needs, offers, posts or
+   matches. Every object also has `"synthetic": true`.
 2. Location is **community level only** (e.g. "Creighton"). Never ask for or show addresses,
    names or phone numbers.
-3. Escalated needs say **"Handled by formal health services"**. Never offer to match them to
-   a volunteer, and don't show a claim button on them.
-4. Quiet communities say: **"No reports, may need checking. Contact a coordinator, do not
-   travel into the fire zone."** Never "no need here".
-5. Status is never shown by colour alone. Always pair colour with a text label or icon
-   (accessibility).
-6. Don't show `parse_confidence` as a percentage to the public. Coordinators can see "Needs
-   a parse check" instead.
+3. Medical needs (status `escalated`) say **"Needs medical services, not a volunteer"**, and
+   point to local emergency or health services. Never show an accept button on them.
+4. Quiet communities say **"No reports, may need checking. Contact local emergency services.
+   Do not travel into the fire zone."** Never "no need here".
+5. Unverified items (`unverified: true`) show an **"Unverified"** tag, the original
+   `post_text` when there is one, and "Check details before acting."
+6. Status is never shown by colour alone. Pair colour with text or an icon.
+7. Don't show raw scores. Show the priority breakdown as plain chips (section 4, Need card).
 
 ## 3. Running the backend
 
 ```bash
-git fetch origin && git checkout backend-b      # or main, once backend-b is merged
+git fetch origin && git checkout backend-b      # or main, once both backend PRs are merged
 python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 git lfs install && git lfs pull --include="data/*.csv,data/*.json"
 uvicorn backend.app:app --reload                # http://127.0.0.1:8000
 ```
 
 - Interactive docs with every endpoint and schema: **http://127.0.0.1:8000/docs**
-- CORS is open (`*`), so a dev server on any port can call it.
-- No auth.
-- **Data lives in memory.** A server restart (including `--reload` after a backend code
-  change) wipes everything. Call `POST /reset?seed=N` to start a demo.
+- CORS is open (`*`). No auth.
+- **Data lives in memory.** A server restart (including `--reload` after a backend change)
+  wipes it. Call `POST /reset?seed=N` to start a demo.
 - Health check: `GET /health` returns `{"ok": true}`.
 
 ### Conventions
@@ -53,11 +59,11 @@ uvicorn backend.app:app --reload                # http://127.0.0.1:8000
 |---|---|
 | Base URL | `http://127.0.0.1:8000` (make it a config value) |
 | Event | Every endpoint takes `?event_id=`, default `sk_2025_north` (Northern Saskatchewan 2025). Just omit it. |
-| IDs | Strings. Needs `n_…` or `post_…_n1`, offers `o_…`, matches `m_…`, reviews `rev_…`. Treat as opaque. |
-| Timestamps | ISO 8601 UTC. Some end in `Z`, some in `+00:00`; `new Date(value)` handles both. |
-| 404 | `{"detail": "match not found"}`: show the message. |
-| 422 | `{"detail": [{"loc": ["body", "aid_type"], "msg": "...", ...}]}`: bad input. Map `loc[1]` to the form field and show `msg`. |
-| Real-time | No websockets. Refetch after each action and poll while "Live" is on (section 6). |
+| IDs | Opaque strings: needs `n_…` or `post_…_n1`, offers `o_…`, matches `m_…`. |
+| Timestamps | ISO 8601 UTC, ending in `Z` or `+00:00`; `new Date(value)` handles both. |
+| 404 | `{"detail": "match not found (it may have been re-planned; refetch)"}`: show it and refetch. |
+| 422 | `{"detail": [{"loc": ["body", "aid_type"], "msg": "...", ...}]}`: map `loc[1]` to the form field. |
+| Real-time | No websockets. Refetch after each action and poll while Live is on (section 6). |
 
 ---
 
@@ -66,34 +72,32 @@ uvicorn backend.app:app --reload                # http://127.0.0.1:8000
 ### Need
 ```json
 {
-  "id": "n_24f1e58dd1",
+  "id": "n_ca910b54e8",
   "event_id": "sk_2025_north",
   "community": "Creighton",
   "aid_type": "transportation",
   "urgency": "immediate",
-  "household_id": "n_24f1e58dd1",
+  "household_id": "n_ca910b54e8",
   "household_size": 1,
   "needs_accessible": false,
-  "health_flags": ["mobility"],
+  "health_flags": ["mobility", "no_vehicle"],
   "submitted_by_proxy": true,
   "source_post_id": null,
   "parse_confidence": 1.0,
   "status": "matched",
-  "created_at": "2026-11-28T15:28:45.111945Z",
+  "created_at": "2026-11-28T17:26:38.336231Z",
   "synthetic": true
 }
 ```
-- One Need is **one aid type**. A post asking for a ride and a room becomes two Needs with the
-  same `household_id`. Group them in the UI when showing a post.
-- `household_size`: people who must stay together. Show "Household of 4".
-- `submitted_by_proxy`: someone posted for a person who is offline. Show a small "Posted on
-  behalf of someone" tag.
-- `source_post_id`: the feed post it came from (null for form submissions).
+- One Need = **one aid type**. A post asking for a ride and a room becomes two Needs with the
+  same `household_id`.
+- `household_size`: people who must stay together ("Household of 4"). Never split.
+- `submitted_by_proxy`: posted on behalf of someone offline. Show a small tag.
 
 ### Offer
 ```json
 {
-  "id": "o_4d6d93c51b",
+  "id": "o_8b1620aa39",
   "event_id": "sk_2025_north",
   "community": "Creighton",
   "aid_types": ["transportation", "accessible_transport"],
@@ -102,74 +106,98 @@ uvicorn backend.app:app --reload                # http://127.0.0.1:8000
   "source_post_id": null,
   "parse_confidence": 1.0,
   "status": "exhausted",
-  "created_at": "2026-11-28T15:28:45.084289Z",
+  "created_at": "2026-11-28T17:26:38.331431Z",
   "synthetic": true
 }
 ```
-- `capacity`: seats, beds or units. A household uses `household_size` units.
-- `accessible`: wheelchair-accessible vehicle or space. Show an accessibility icon.
+- `capacity`: seats, beds or units; a household uses `household_size` units.
+- `accessible`: wheelchair-accessible vehicle or space.
 
-### Match (from `GET /matches`, with extra fields for the map)
+### Match
 ```json
 {
-  "id": "m_f1840c635b",
-  "need_id": "n_24f1e58dd1",
-  "offer_id": "o_4d6d93c51b",
+  "id": "m_f125cb78db",
+  "need_id": "n_ca910b54e8",
+  "offer_id": "o_8b1620aa39",
   "units": 1,
-  "score": 9.0,
-  "reason": "Transportation need in Creighton (immediate, mobility, 1 person) matched to an offer in Creighton (same); 0 of 1 left.",
+  "score": 10.2,
+  "reason": "Transportation need in Creighton (immediate, mobility, no vehicle, 1 person) matched to an offer in Creighton (same); 0 of 1 left.",
   "mode": "optimal",
-  "status": "proposed",
-  "created_at": "2026-11-28T15:28:45.113628+00:00",
-  "aid_type": "transportation",
-  "need_community": "Creighton",
-  "offer_community": "Creighton"
+  "status": "claimed",
+  "requester_confirmed": true,
+  "created_at": "2026-11-28T17:26:38.336533Z"
 }
 ```
-- `reason` is a ready-to-show sentence. Show it as the match explanation.
-- `status`: `proposed` (suggested, not confirmed) or `claimed` (a helper confirmed).
-- **Proposed matches can be replaced.** Each new post re-plans every unclaimed match, so a
-  later, more urgent need can take an offer. The old match id disappears and a new one
-  appears. Always refetch `GET /matches`; never keep a local list and append to it. Claimed
-  matches never change.
-- `score` is internal. Don't show it, or show it only in a coordinator "details" view.
+- `reason`: a ready-to-show sentence explaining the match.
+- `status`: `proposed` = suggested by the system; `claimed` = **the helper accepted**.
+- `requester_confirmed`: the person who asked confirmed they still need it.
+- **Proposed matches can move.** Each new post re-plans every proposed match, so a more
+  urgent need can take an offer. Always refetch; never keep a local list. Accepted
+  (`claimed`) matches never move.
+- `score`: internal. Don't show it.
+- `GET /matches` adds `aid_type`, `need_community`, `offer_community` for the map.
 
-### ReviewItem
+### Need card (from `/priority`, `/needs/{id}`, `/suggestions`)
+The main object the screens show: a Need plus everything needed to display it.
 ```json
 {
-  "id": "rev_weak_post_stub_1_n1",
-  "need_id": "post_stub_1_n1",
-  "offer_id": null,
-  "reason": "weak_fit",
-  "note": "No feasible offer yet: nobody has offered medication refill.",
-  "created_at": "2026-11-28T15:27:35.448805Z"
+  "need": { "id": "n_unv0009", "community": "Pelican Narrows", "aid_type": "chronic_care_medication",
+            "urgency": "immediate", "household_size": 2, "health_flags": ["medication", "no_vehicle"],
+            "parse_confidence": 0.45, "status": "open", "...": "..." },
+  "priority": {
+    "urgency": 3.0,
+    "health": 2.0,
+    "hard_to_reach": 0.5,
+    "no_vehicle": 0.2,
+    "medication": 0.2,
+    "priority": 11.4
+  },
+  "unverified": true,
+  "state": "Waiting for a helper",
+  "notes": [
+    "Unverified: the post was hard to read automatically. Check details before acting.",
+    "No feasible offer yet: nobody has offered medication refill."
+  ],
+  "post_text": "auntie in PN needs her pills 2 of us no ride",
+  "match": null
 }
 ```
-`reason` is one of:
-| reason | Meaning | UI |
-|---|---|---|
-| `clinical_escalation` | Oxygen, dialysis, stretcher or other clinical need, or a coordinator escalated it | Red "Formal services" badge |
-| `low_confidence` | The parser wasn't sure it read the post right | "Needs a parse check" + Approve button |
-| `weak_fit` | No allowed offer, or only poor ones | Show `note`; action "Find or recruit an offer" |
+- **`priority`**: why this need ranks where it does. Formula:
+  `urgency × health × (1 + hard_to_reach + no_vehicle + medication)`. Show it as chips:
+  "Immediate", "Health ×2", "Hard to reach +0.5", "No vehicle", "Medication".
+  **`hard_to_reach` is our remote-area signal**: 0 to 1, from distance to the nearest host
+  town and closeness to the fire. Make it prominent; above 0.6 label it "Remote / hard to
+  reach". (Until Person A's code is merged every community is 0.5.)
+- **`state`**: one ready-to-show line. Possible values:
+  "Needs medical services, not a volunteer", "Waiting for a helper",
+  "Helper suggested, waiting for them to accept",
+  "Helper accepted, waiting for the person to confirm", "Helper accepted and confirmed".
+- **`notes`**: plain sentences to show under the card (medical, unverified, no offer yet).
+- **`post_text`**: the original synthetic post, or null for form submissions.
+- **`match`**: the current match plus `offer_community`, or null. `/suggestions` cards also
+  have `reason`.
+
+### Note (in `tick` responses)
+```json
+{"id": "rev_weak_post_stub_1_n1", "need_id": "post_stub_1_n1", "offer_id": null,
+ "reason": "weak_fit", "note": "No feasible offer yet: nobody has offered medication refill.",
+ "created_at": "2026-11-28T17:26:38.341153Z"}
+```
+`reason`: `clinical_escalation` (medical), `low_confidence` (unverified), `weak_fit` (no
+offer or only distant ones). Elsewhere you only get the `note` strings.
 
 ### Post (from `/tick`)
 ```json
-{
-  "id": "post_stub_1",
-  "event_id": "sk_2025_north",
-  "channel": "sms",
-  "text": "need insulin refill, evacuated from Creighton, family of 3, no car",
-  "created_at": "2026-11-28T15:27:35.448694+00:00",
-  "synthetic": true
-}
+{"id": "post_stub_1", "event_id": "sk_2025_north", "channel": "sms",
+ "text": "need insulin refill, evacuated from Creighton, family of 3, no car",
+ "created_at": "2026-11-28T17:26:38.340803+00:00", "synthetic": true}
 ```
-`channel` is one of `reddit`, `youtube_comment`, `sms`, `phone_transcript`, `intake_form`.
-Show a small channel icon or label. The text is synthetic, so it can be shown as-is (unlike
-the real dataset).
+`channel`: `reddit`, `youtube_comment`, `sms`, `phone_transcript`, `intake_form`. Synthetic,
+so the text can be shown.
 
 ### Enums and display labels
 
-**Aid types** (`aid_type`, `aid_types`). Mark the four health types with a health icon.
+**Aid types.** Mark the four health types with a health icon.
 | value | label | health |
 |---|---|---|
 | accommodation | Accommodation | |
@@ -194,181 +222,133 @@ the real dataset).
 **Urgency**: `immediate` "Immediate", `short_term` "Next few days", `ongoing_recovery`
 "Recovery".
 
-**Health flags**: `medication` "Needs medication", `mobility` "Mobility needs",
-`no_vehicle` "No vehicle", `oxygen` "Oxygen", `dialysis` "Dialysis", `stretcher`
-"Stretcher transport", `other_clinical` "Other clinical". The last four always mean
-escalated.
+**Health flags**: `medication` "Needs medication", `mobility` "Mobility needs", `no_vehicle`
+"No vehicle", `oxygen` "Oxygen", `dialysis` "Dialysis", `stretcher` "Stretcher transport",
+`other_clinical` "Other clinical". The last four always mean medical services.
 
-**Need status**
-| status | Label | Meaning |
-|---|---|---|
-| `open` | Waiting | No offer yet |
-| `in_review` | Needs a parse check | Low parser confidence; coordinator must approve |
-| `matched` | Match proposed | Has a proposed match, not confirmed |
-| `claimed` | Confirmed | A helper confirmed |
-| `escalated` | Formal services | Handed to formal health services; never matched |
+**Need status**: `open` "Waiting", `matched` "Helper suggested", `claimed` "Helper accepted",
+`escalated` "Medical services", `hidden` (removed as spam; never shown). `in_review` is no
+longer used.
 
-**Offer status**: `open` "Available", `exhausted` "Fully used", `withdrawn` "Withdrawn"
-(not used yet).
+**Offer status**: `open` "Available", `exhausted` "Fully used", `withdrawn` "Removed" (spam).
 
 ---
 
-## 5. Endpoints (Person B, working now)
+## 5. Endpoints (Person B)
 
-### `POST /reset?seed=N`
-Wipes all data, loads `N` synthetic posts from the feed, runs matching. Use for the "Reset
-demo" button. Also clear the client-side feed history (section 6).
-```json
-{"needs": 3, "offers": 0, "matches": 0, "reviews": 3}
-```
-`seed` must be ≥ 0 (422 otherwise).
+### Posting
 
-### `POST /tick`
-The next synthetic social post arrives, is parsed, routed and matched. This drives the
-"live" effect.
+#### `POST /tick`
+The next synthetic social post arrives, is parsed, routed and matched. Drives the live feed.
 ```json
 {
-  "post":  { "id": "post_stub_1", "channel": "sms", "text": "need insulin refill, evacuated from Creighton, family of 3, no car", "...": "..." },
-  "items": [ { "id": "post_stub_1_n1", "aid_type": "chronic_care_medication", "status": "open", "parse_confidence": 0.9, "...": "..." } ],
-  "reviews": [ { "reason": "weak_fit", "note": "No feasible offer yet: nobody has offered medication refill.", "...": "..." } ],
+  "post":  {"id": "post_stub_1", "channel": "sms", "text": "need insulin refill, evacuated from Creighton, family of 3, no car", "...": "..."},
+  "items": [{"id": "post_stub_1_n1", "aid_type": "chronic_care_medication", "status": "open", "parse_confidence": 0.9, "...": "..."}],
+  "notes": [{"reason": "weak_fit", "note": "No feasible offer yet: nobody has offered medication refill.", "...": "..."}],
   "new_matches": []
 }
 ```
-- `items`: the Needs/Offers parsed from the post (0 or more). An item has `aid_types` (list)
-  if it is an Offer, `aid_type` (single) if it is a Need.
-- `reviews`: review items for those items (escalation, parse check, weak fit).
-- `new_matches`: matches created this tick (Match without the map fields). Earlier proposed
-  matches may also have been replaced, so refetch `/matches`.
-- **There is no endpoint that lists past posts.** Keep the tick responses in client state to
-  show the feed.
+- `items`: the Needs (have `aid_type`) and Offers (have `aid_types`) parsed from the post.
+- There is no endpoint listing past posts. Keep tick responses in client state for the feed.
 
-### `POST /needs` (secondary intake form)
-Body (only `community`, `aid_type`, `urgency` are required):
+#### `POST /needs`: "I need help" form
+Body (`community`, `aid_type`, `urgency` required):
 ```json
-{
-  "community": "Creighton",
-  "aid_type": "transportation",
-  "urgency": "immediate",
-  "household_size": 1,
-  "needs_accessible": false,
-  "health_flags": ["mobility"],
-  "submitted_by_proxy": true
-}
+{"community": "Creighton", "aid_type": "transportation", "urgency": "immediate",
+ "household_size": 1, "needs_accessible": false, "health_flags": ["mobility", "no_vehicle"],
+ "submitted_by_proxy": true}
 ```
-Response: `{ "item": Need, "review": ReviewItem | null, "new_matches": [Match] }`.
-Captured example (after a car user had already taken the van, this wheelchair user's need
-re-planned both):
+Response: `{ "item": Need, "notes": [string], "new_matches": [Match] }`. **Save `item.id`
+in local storage.** It's how this person sees their status later (`GET /needs/{id}`).
+Captured: this wheelchair user's post re-planned two matches. They got the accessible van,
+and the car user who posted earlier moved to a car from Prince Albert:
 ```json
 {
-  "item": { "id": "n_24f1e58dd1", "status": "matched", "...": "..." },
-  "review": null,
+  "item": {"id": "n_ca910b54e8", "status": "matched", "...": "..."},
+  "notes": [],
   "new_matches": [
-    { "id": "m_29d1a763a8", "reason": "Transportation need in Creighton (short term, 1 person) matched to an offer in Prince Albert (far); 1 of 2 left.", "status": "proposed", "...": "..." },
-    { "id": "m_f1840c635b", "reason": "Transportation need in Creighton (immediate, mobility, 1 person) matched to an offer in Creighton (same); 0 of 1 left.", "status": "proposed", "...": "..." }
+    {"id": "m_49af569f09", "reason": "Transportation need in Creighton (short term, 1 person) matched to an offer in Prince Albert (far); 1 of 2 left.", "status": "proposed", "...": "..."},
+    {"id": "m_f125cb78db", "reason": "Transportation need in Creighton (immediate, mobility, no vehicle, 1 person) matched to an offer in Creighton (same); 0 of 1 left.", "status": "proposed", "...": "..."}
   ]
 }
 ```
-Show the user the outcome: matched (show `reason`), escalated ("Sent to formal health
-services"), or waiting (show `review.note`).
 
-### `POST /offers` (secondary intake form)
-Body (`community`, `aid_types` required; `aid_types` needs at least 1 entry):
+#### `POST /offers`: "I can help" form
+Body (`community`, `aid_types` required, at least 1 type):
 ```json
-{"community": "Flin Flon", "aid_types": ["accommodation", "food_water"], "capacity": 6, "accessible": false}
+{"community": "Creighton", "aid_types": ["transportation", "accessible_transport"], "capacity": 1, "accessible": true}
 ```
-Response: `{ "item": Offer, "review": null, "new_matches": [Match] }`.
+Response: `{ "item": Offer, "notes": [], "new_matches": [Match] }`. **Save `item.id`.** It's
+how the helper sees their suggestions (`GET /suggestions?offer_id=`).
 
-### `GET /needs?status=` and `GET /offers?status=`
-Lists. `status` is optional (an unknown value returns `[]`).
-
-### `GET /matches`
-List of Match with `aid_type`, `need_community`, `offer_community` (section 4). Use for the
-map lines and the matches list.
-
-### `GET /queue`: the coordinator's to-do list
-Already sorted. **Render it in the order given:** clinical escalations, then offers waiting
-for a parse check, then needs by priority. Claimed needs are left out.
+#### `POST /reset?seed=N`
+Wipes everything, loads `N` synthetic posts, runs matching. Clear the client feed too.
 ```json
-[
-  {"kind": "need",  "item": {"id": "n_9aa008d0ba", "aid_type": "medical_health", "status": "escalated", "...": "..."},
-   "priority": 9.0, "action": "Call formal health services",
-   "note": "Route to formal health services (oxygen).", "match": null},
-  {"kind": "offer", "item": {"id": "o_lowconf01", "aid_types": ["supplies_goods"], "parse_confidence": 0.45, "...": "..."},
-   "priority": null, "action": "Check the parse against the original post, then approve",
-   "note": "Parser confidence 0.45; check the original post.", "match": null},
-  {"kind": "need",  "item": {"id": "post_stub_1_n1", "aid_type": "chronic_care_medication", "status": "open", "...": "..."},
-   "priority": 11.4, "action": "Find or recruit an offer",
-   "note": "No feasible offer yet: nobody has offered medication refill.", "match": null},
-  {"kind": "need",  "item": {"id": "n_24f1e58dd1", "status": "matched", "...": "..."},
-   "priority": 9.0, "action": "Confirm and claim the proposed match",
-   "note": null, "match": {"id": "m_f1840c635b", "reason": "Transportation need in Creighton (immediate, mobility, 1 person) matched to an offer in Creighton (same); 0 of 1 left.", "...": "..."}}
-]
+{"needs": 0, "offers": 0, "matches": 0}
 ```
-Buttons per row:
-| Row | Buttons |
-|---|---|
-| `kind: "need"`, status `escalated` | none (badge "Formal services") |
-| `kind: "need"`, status `in_review` | **Approve** → `POST /reviews/{item.id}/approve`; **Escalate** |
-| `kind: "need"`, status `open` | **Escalate** |
-| `kind: "need"`, status `matched` | **Claim** → `POST /matches/{match.id}/claim`; **Escalate** |
-| `kind: "offer"` | **Approve** → `POST /reviews/{item.id}/approve` |
 
-`priority` is for sorting and can be shown as a small "priority" bar. Don't show it as a raw
-number to the public.
+### Community actions
 
-### `POST /matches/{match_id}/claim`
-Marks a proposed match as confirmed. Returns the Match with `"status": "claimed"`. 404 if the
-id is gone (it may have been re-planned: refetch and retry).
+#### `GET /priority`: the public ranked board
+List of Need cards, already sorted: medical needs first, then everyone waiting or with a
+suggested helper by priority, then accepted ones. Spam is left out.
+Captured order: `escalated 9.0 "Needs medical services…"`, `open 11.4 (unverified)`,
+`open 11.4`, `matched 10.2`, `matched 3.0`, `open 3.0`.
 
-### `POST /needs/{need_id}/escalate`
-Sends the need to formal services and frees any offer it held (which is then re-matched to
-someone else). Returns the Need with `"status": "escalated"`. 404 if unknown. Ask "Send to
-formal health services?" before calling. It can't be undone.
+#### `GET /needs/{need_id}`: "I need help" status
+One Need card (example in section 4). 404 if unknown.
 
-### `POST /reviews/{item_id}/approve`
-A coordinator confirms a low-confidence parse is right. Works for a Need (`in_review`) or an
-Offer. Returns `{ "item": Need|Offer, "new_matches": [Match] }`:
+#### `GET /suggestions?offer_id=`: "I can help" view
 ```json
 {
-  "item": {"id": "n_lowconf01", "community": "Pelican Narrows", "aid_type": "food_water", "parse_confidence": 1.0, "status": "matched", "...": "..."},
-  "new_matches": [{"id": "m_7b91d7db5a", "reason": "Food and water need in Pelican Narrows (immediate, household of 2) matched to an offer in Flin Flon (far); 0 of 6 left.", "...": "..."}]
+  "offer": {"id": "o_8b1620aa39", "community": "Creighton", "capacity": 1, "status": "exhausted", "...": "..."},
+  "remaining_capacity": 0,
+  "suggestions": [
+    {"need": {"id": "n_ca910b54e8", "...": "..."},
+     "priority": {"urgency": 3.0, "health": 2.0, "hard_to_reach": 0.5, "no_vehicle": 0.2, "medication": 0.0, "priority": 10.2},
+     "unverified": false,
+     "state": "Helper suggested, waiting for them to accept",
+     "notes": [], "post_text": null,
+     "match": {"id": "m_f125cb78db", "status": "proposed", "...": "..."},
+     "reason": "Transportation need in Creighton (immediate, mobility, no vehicle, 1 person) matched to an offer in Creighton (same); 0 of 1 left."}
+  ]
 }
 ```
-404 `{"detail": "no parse waiting for review with this id"}` if there's nothing to approve.
+Empty `suggestions` means nobody needs this right now. Say "No one needs this right now.
+We'll suggest someone as soon as they do."
 
-### `GET /gaps`: unmet needs
+#### `POST /matches/{match_id}/accept`
+The helper says yes. Returns the Match with `"status": "claimed"`. It will never be
+re-planned. 404 if the match moved (refetch suggestions).
+
+#### `POST /matches/{match_id}/decline`
+The helper says no. That pair is never suggested again and the need is re-matched.
 ```json
-{
-  "gaps": [
-    {"community": "La Ronge", "aid_type": "childcare", "needs": 1, "people": 3},
-    {"community": "Creighton", "aid_type": "chronic_care_medication", "needs": 1, "people": 3},
-    {"community": "Pelican Narrows", "aid_type": "food_water", "needs": 1, "people": 2}
-  ],
-  "escalated_to_formal_services": 1
-}
+{"need": {"id": "n_667f8b46f4", "status": "open", "...": "..."}, "new_matches": []}
 ```
-Sorted by `people`. Good as a heatmap (community × aid type) or a ranked list. Show the
-escalated count separately as "Sent to formal services".
 
-### `GET /equity`: who is being served
+#### `POST /matches/{match_id}/confirm`
+The person who asked confirms they still need it. Returns the Match with
+`"requester_confirmed": true`. If the need was unverified, this also verifies it (the
+"Unverified" note disappears).
+
+#### `POST /needs/{need_id}/escalate`
+Anyone can flag "this needs medical services". It only ever moves toward safety: any match
+is released and the freed offer goes to someone else. Returns the Need with
+`"status": "escalated"`. Ask "Is this a medical need (oxygen, dialysis, stretcher)?" first.
+
+#### `POST /needs/{need_id}/report` and `POST /offers/{offer_id}/report`
+Spam report. After 3 reports the item is hidden (need → `hidden`, offer → `withdrawn`) and
+whatever it held is re-matched.
 ```json
-{
-  "groups": {
-    "barrier_mid": {"served": 3, "total": 6, "share": 0.5},
-    "non_health":  {"served": 2, "total": 4, "share": 0.5},
-    "health":      {"served": 1, "total": 2, "share": 0.5}
-  },
-  "escalated_to_formal_services": 1
-}
+{"reports": 1, "hidden": false}
 ```
-- Groups only appear if they have needs. Possible keys: `barrier_low`, `barrier_mid`,
-  `barrier_high`, `health`, `non_health`. Render missing ones as "no needs yet", not 0%.
-- Barrier = how hard it is for that community to reach help (distance to the fire, distance
-  to a host town). Labels: "Easier to reach", "Moderate", "Hard to reach".
-- Until Person A's code is merged every community scores 0.5, so only `barrier_mid` appears.
 
-### `GET /match/compare`: the main demo result
-Replays both strategies from the same starting point. Nothing is stored.
+### Overview
+
+#### `GET /match/compare`: coordinated vs first-come (the main result)
+Replays both strategies from the same starting point (accepted matches stay out). Nothing
+is stored.
 ```json
 {
   "optimal": {"needs_served": 3, "needs_open": 5, "health_served": 1, "health_open": 2,
@@ -377,206 +357,212 @@ Replays both strategies from the same starting point. Nothing is stored.
               "high_barrier_served": 0, "high_barrier_open": 0, "total_score": 4.8}
 }
 ```
-- `optimal` = our coordinated matching. `greedy` = **first come, first served**, which is how
-  scattered social feeds work today. Label it that way, not "greedy".
-- Show side by side: "Needs served 3 vs 2", "Health needs served 1 of 2 vs 0 of 2",
-  "Hard-to-reach needs served". `total_score` is internal; skip it or show it in details.
-- It is the heaviest call (about 0.5 s at 80 needs). Call it on demand or every 15 s, not on
-  every tick.
+(captured earlier in the session, same code path)
+- Label `optimal` **"Coordinated"** and `greedy` **"First come, first served"**.
+- Show: needs served, health needs served `x of y`, **remote / hard-to-reach needs served**
+  (`high_barrier_*`). Skip `total_score`.
+- When accepted matches cover everything, both sides read 0. Show "Nothing left to compare".
+- Heaviest call (about 0.5 s at 80 needs). Refresh at most every 15 s.
 
-### `POST /match/run?mode=optimal|greedy`
-Runs matching by hand. The dashboard doesn't need it, since every post already triggers
-matching. Don't add a button for it unless needed for debugging.
+#### `GET /gaps`: needs still waiting
+```json
+{"gaps": [{"community": "La Ronge", "aid_type": "childcare", "needs": 1, "people": 3},
+          {"community": "Creighton", "aid_type": "chronic_care_medication", "needs": 1, "people": 3},
+          {"community": "Pelican Narrows", "aid_type": "chronic_care_medication", "needs": 1, "people": 2}],
+ "escalated_to_formal_services": 2}
+```
+
+#### `GET /equity`: who is being served
+```json
+{"groups": {"barrier_mid": {"served": 1, "total": 4, "share": 0.25},
+            "health": {"served": 1, "total": 3, "share": 0.333},
+            "non_health": {"served": 0, "total": 1, "share": 0.0}},
+ "escalated_to_formal_services": 2}
+```
+Possible keys: `barrier_low`, `barrier_mid`, `barrier_high`, `health`, `non_health`; missing
+means no needs in that group ("no needs yet", not 0%). Labels: "Easier to reach",
+"Moderate", "Remote / hard to reach".
+
+#### `GET /needs`, `GET /offers` (`?status=` optional), `GET /matches`
+Plain lists for the map and counts. `POST /match/run` exists for debugging only.
 
 ---
 
-## 6. Live behaviour (how to make it feel real-time)
+## 6. Live behaviour
 
-- **Live toggle**: when on, call `POST /tick` every 4–6 seconds. Append each response to a
-  client-side feed list (newest on top) and then refetch.
-- **After any POST** (tick, claim, escalate, approve, form submit): refetch `/queue`,
-  `/matches`, `/gaps`, `/equity` and the summary counts. Refetch `/match/compare` at most every
-  15 s or when its panel is opened.
-- **Matches move.** Animate a match line in when it appears and fade it out when it
-  disappears, rather than diffing by id across ticks.
-- Don't fire many requests in parallel on purpose. The backend serialises them (one shared
-  lock), so a burst just queues.
+- **Live toggle**: when on, `POST /tick` every 4–6 s; prepend each response to the feed.
+- **After any POST**: refetch `/priority`, `/matches`, `/gaps`, `/equity`, and the open
+  "I can help" / "I need help" view. Refresh `/match/compare` at most every 15 s.
+- **Matches move until accepted.** Animate lines in and out; don't diff by id.
+- The backend handles one request at a time (shared lock); bursts just queue.
 
-### Summary cards (computed on the client)
-The cards must not overlap. Waiting + Matched + Formal services = all needs.
+### Summary cards (client-side)
 | Card | How |
 |---|---|
-| Waiting | needs with status `open` or `in_review` (from `GET /needs`) |
-| Matched | needs with status `matched` or `claimed` |
-| Formal services | `GET /gaps` → `escalated_to_formal_services` |
-| People still waiting | sum of `people` in `GET /gaps` (households count every person) |
-| Quiet communities | length of Person A's `GET /events/{id}/quiet-communities` (show "–" until merged) |
+| Waiting for help | needs with status `open` |
+| Helper found | needs with status `matched` or `claimed` |
+| Medical services | `GET /gaps` → `escalated_to_formal_services` |
+| People still waiting | sum of `people` in `GET /gaps` |
+| Quiet communities | length of `GET /events/{id}/quiet-communities` (Person A) |
 
 ---
 
 ## 7. Screens
 
-### 7.1 Coordinator dashboard (home, build first)
+### 7.1 Overview (home, public)
 ```
 +------------------------------------------------------------------------------------------+
-| Evacuation relief board · Northern Saskatchewan 2025  [Synthetic data]                   |
-|                                       ● Live · 23 posts   [Simulate new post] [Reset]   |
+| Wildfire relief board · Northern Saskatchewan 2025  [Synthetic data]                     |
+|                 ● Live · 23 posts  [Simulate new post]  [I need help]  [I can help]     |
 +------------------------------------------------------------------------------------------+
-| Waiting 5 | Matched 3 | Formal services 1 | People still waiting 8 | Quiet communities 2 |
+| Waiting 5 | Helper found 3 | Medical services 1 | People still waiting 8 | Quiet 2       |
 +---------------------------+----------------------------------+---------------------------+
-| LIVE FEED                 | [Matches: on] [Quiet: on]        | ACTION QUEUE              |
-| sms · 2 min ago           |                                  | [Oxygen]       La Ronge   |
-| "need insulin refill,     |   map: fire perimeter, community |  Formal services          |
-|  evacuated from Creighton,|   markers, need/offer markers,   | [Needs check]  Flin Flon  |
-|  family of 3, no car"     |   match lines, quiet rings,      |  Offer: supplies, 3 units |
-|  -> [Medication refill]   |   x on offers inside the fire    |  [Approve]                |
-|     [Immediate] [hh 3]    |                                  | [Medication]   Creighton  |
-|     [No vehicle]          |   legend (section 8)             |  No offer yet, hh 3       |
-|     No offer yet          |                                  |  [Escalate]               |
-| reddit · 3 min ago …      |                                  | [Accessible ride] Creighton|
-|                           |                                  |  1 driver, same community |
-|                           |                                  |  [Confirm match]          |
+| LIVE FEED                 | [Matches: on] [Quiet: on]        | PRIORITY BOARD            |
+| sms · 2 min ago           |                                  | [Medical] Oxygen          |
+| "need insulin refill,     |   map: fire perimeter, community |   La Ronge                |
+|  evacuated from Creighton,|   markers, needs (circles),      |   Needs medical services  |
+|  family of 3, no car"     |   offers (squares), match lines, |  [Unverified] Medication  |
+|  -> [Medication refill]   |   quiet rings, x = offer inside  |   Pelican Narrows · hh 2  |
+|     [Immediate] [hh 3]    |   the fire                       |   Remote +0.5 · Health x2 |
+|     [No vehicle]          |                                  |   Waiting for a helper    |
+|     Waiting for a helper  |   legend (section 8)             |  Transportation           |
+| reddit · 3 min ago …      |                                  |   Creighton · Mobility    |
+|                           |                                  |   Helper suggested        |
 +---------------------------+----------------------------------+---------------------------+
-| OPTIMAL vs FIRST-COME                     | UNMET NEEDS BY TYPE                          |
-| Needs served        3   vs  2             | Medication refill   ███████ 3                |
-| Health needs served 1/2 vs  0/2           | Childcare           ███████ 3                |
-| Hard to reach       –   vs  –             | Food and water      ████    2                |
+| COORDINATED vs FIRST COME                 | WAITING BY TYPE                              |
+| Needs served           3   vs  2          | Medication refill   ███████ 2                |
+| Health needs served    1/2 vs  0/2        | Childcare           ███████ 1                |
+| Remote needs served    –   vs  –          | Medical services: 2                          |
 +-------------------------------------------+----------------------------------------------+
 ```
-- **Header**: the title, a "Synthetic data" pill, a Live indicator showing the number of posts
-  received this session (count of tick responses), a **Simulate new post** button (one
-  `POST /tick`), the Live toggle (auto-tick) and **Reset**. Don't show an evacuation clock
-  ("hour 18 of 72"). Nothing in the backend tracks evacuation time.
-- **Live feed**: each card shows channel and time, the post text, then the parsed items as
-  chips (aid type, urgency, household size, health flags) and the outcome: matched (show
-  `reason`), formal services, waiting (show `note`), or needs a parse check. This panel
-  shows the "aggregates and parses posts" part of the challenge, so don't drop it.
-- **Map**: section 8. Two toggles above it: Matches on/off, Quiet communities on/off.
-- **Action queue**: `GET /queue` rendered as compact rows: aid-type tag (health types in a
-  warm colour), community on the right, one line of text, one primary button (section 5
-  table). Wording for the primary button: Claim = "Confirm match".
-- **Optimal vs first-come**: `GET /match/compare` as a small two-column table. This is the
-  main result of the demo; keep it on the home screen, not in a hidden tab.
-- **Unmet needs by type**: `GET /gaps` summed by `aid_type` (add up `needs`), sorted
-  descending, horizontal bars with counts. Health types in the warm colour, others neutral.
-  Show "Formal services: N" under it from `escalated_to_formal_services`.
+- **Header**: title, "Synthetic data" pill, live indicator with the number of posts this
+  session, **Simulate new post** (one tick), Live toggle, and buttons into the two
+  personal screens. No evacuation clock: nothing tracks that.
+- **Live feed**: channel and time, post text, parsed chips, then `state`. This shows the
+  "aggregates and parses social posts" part of the challenge. Keep it on the home screen.
+- **Priority board**: `GET /priority` as compact cards: aid-type tag, community, `state`,
+  priority chips with **remote / hard-to-reach** highlighted, "Unverified" tag. Read-only
+  here; acting happens in the personal screens. A small "Report" link per card.
+- **Coordinated vs first come**: `GET /match/compare`. Our main result. Keep it visible.
+- **Waiting by type**: `GET /gaps` summed by `aid_type`, horizontal bars; health types in
+  the warm colour.
 
-### 7.2 Match detail (drawer or modal from a queue row or map line)
-Need card ↔ Offer card, the `reason` sentence, status, and Claim / Escalate buttons. Get the
-need and offer from `GET /needs` and `GET /offers` by id.
+### 7.2 I can help (helper)
+1. **Offer form** (if no saved offer id): community, what you can offer (multi-select),
+   how many (capacity), wheelchair accessible. `POST /offers`, save `item.id`.
+2. **Your suggestions**: `GET /suggestions?offer_id=`. Each card shows the need, its
+   `reason` sentence, priority chips, `post_text` if unverified, and buttons:
+   - **Accept** → `POST /matches/{match.id}/accept`
+   - **Not me** → `POST /matches/{match.id}/decline`
+   - **This is medical** → `POST /needs/{need.id}/escalate` (confirm first)
+   - **Report** → `POST /needs/{need.id}/report`
+3. Show `remaining_capacity` ("2 seats left"). After accepting, show "Waiting for them to
+   confirm" until the card's `match.requester_confirmed` is true.
 
-### 7.3 Equity panel
-Bars for `share` per group from `GET /equity`, labelled "Easier to reach / Moderate / Hard to
-reach" and "Health / Other". Note under it: "Escalated needs are handled by formal services
-and not counted here."
+### 7.3 I need help (evacuee, or someone posting for them)
+1. **Need form** (if no saved need id): community (dropdown), what you need (aid type), how
+   urgent, household size, needs wheelchair-accessible transport, health flags, "I'm posting
+   for someone else". `POST /needs`, save `item.id`. Show the outcome: helper suggested
+   (show `reason`), medical services (show the note and where to get help), or waiting.
+2. **Your status**: `GET /needs/{id}`. Show `state`, the helper's community
+   (`match.offer_community`), `notes`.
+3. When `match.status` is `claimed` and not yet confirmed: a big **"Yes, I still need
+   this"** button → `POST /matches/{match.id}/confirm`.
+4. Small "This is medical" link → escalate.
 
-### 7.4 Submit on behalf of someone (secondary)
-A modal opened from a small button ("+ Add a need or offer"). Two tabs: Need / Offer.
-- Need fields: community (dropdown), aid type (dropdown, section 4 labels), urgency (3
-  options), household size (number ≥ 1), "needs wheelchair-accessible transport"
-  (checkbox → `needs_accessible`), health flags (checkboxes), "I'm posting for someone else"
-  (checkbox → `submitted_by_proxy`).
-- Offer fields: community, aid types (multi-select, at least 1), capacity (≥ 1), accessible
-  (checkbox).
-- On submit, show the outcome from the response, then refetch.
-- Community dropdown: from Person A's map endpoint once merged. Until then, hard-code the
-  Northern Saskatchewan list (from `data/communities.csv`):
-  - Evacuated: Creighton, Denare Beach, La Ronge, Air Ronge, Lac La Ronge Indian Band,
-    Pelican Narrows, East Trout Lake, Whelan Bay, Cumberland House, Buffalo Narrows,
-    Weyakwin, Timber Bay, Sucker River, Stanley Mission, Brabant Lake
-  - Host: Prince Albert, Saskatoon, Regina, Melfort, Nipawin, Tisdale, North Battleford,
-    Flin Flon, Moose Jaw, Swift Current
+Community dropdown: from `GET /events/{id}/map` → `communities[].name` (section 8). Until
+that is merged, hard-code the Northern Saskatchewan list from `data/communities.csv`:
+- Evacuated: Creighton, Denare Beach, La Ronge, Air Ronge, Lac La Ronge Indian Band,
+  Pelican Narrows, East Trout Lake, Whelan Bay, Cumberland House, Buffalo Narrows, Weyakwin,
+  Timber Bay, Sucker River, Stanley Mission, Brabant Lake
+- Host: Prince Albert, Saskatoon, Regina, Melfort, Nipawin, Tisdale, North Battleford,
+  Flin Flon, Moose Jaw, Swift Current
 
-### 7.5 Context (Person A's insights, lower priority)
-Aggregate charts from the real dataset (section 8): activity by week, aid types,
-rows per evacuated community. Always show the caveat: "Facebook and TikTok are not in the
-dataset; low counts may reflect where people posted, not lower need." Cite: "Wildfire
-Collective Hackathon mutual-aid dataset, release Nov 24, 2026".
+### 7.4 Context (lower priority)
+Aggregate charts from the real dataset (Person A's insights): activity by week, aid types,
+posts per evacuated community. Caveat: "Facebook and TikTok are not in the dataset; low
+counts may reflect where people posted, not lower need." Cite: "Wildfire Collective
+Hackathon mutual-aid dataset, release Nov 24, 2026".
 
 ---
 
-## 8. Person A endpoints (planned, not built yet: mock them)
+## 8. Person A endpoints (from A's PR #2, not merged yet)
 
-These come from `plan_backend.md` section 5. **The shapes are the plan's, not captured
-output.** Build against a local mock JSON file and confirm the exact fields with Person A when
-they merge.
+Shapes read from A's code, not captured live. Build against them; run `backend-a` (or `main`
+after the merge) to get real data.
 
-### `GET /events/{event_id}/map` (planned)
+### `GET /events/{event_id}/map`
 ```json
 {
+  "event_id": "sk_2025_north",
   "perimeter": {"type": "FeatureCollection", "features": ["... simplified fire perimeter ..."]},
   "note": null,
   "communities": [
     {"name": "Creighton", "event_id": "sk_2025_north", "province": "SK", "role": "evacuated",
-     "lat": 0.0, "lon": 0.0, "distance_band": "inside_or_adjacent", "point_type": "TOWN", "quiet": false}
+     "lat": 0.0, "lon": 0.0, "distance_band": "inside_or_adjacent", "point_type": "TOWN",
+     "needs_received": 2, "quiet": false}
   ]
 }
 ```
-- `perimeter` is GeoJSON (null for events without one, e.g. Summerland; then show `note`).
-- `communities` are CommunityInfo plus `quiet`. Use `lat`/`lon` for markers. (The 0.0 values
-  above are placeholders; real coordinates come from `data/communities.csv`.)
-- **Join B's data to the map by community name**: Needs/Offers have `community`, Matches have
-  `need_community` / `offer_community`. Draw a line from the need's community to the offer's.
-- Marker style by `role`: evacuated vs host. Show `distance_band` in the tooltip (bands only,
-  never exact km).
-- Layers, top to bottom:
+(`lat`/`lon` placeholders here; the real values come from `data/communities.csv`.)
+- `perimeter` is GeoJSON, or null with a `note` (e.g. Summerland has no perimeter).
+- **Join B's data by community name**: needs/offers have `community`, matches have
+  `need_community` / `offer_community`.
 
-  | Layer | Source | Style |
-  |---|---|---|
-  | Fire perimeter | `perimeter` | translucent warm fill, dashed outline, label "Fire perimeter" |
-  | Communities | `communities` | small label; evacuated and host styled differently |
-  | Needs | `GET /needs` (not escalated) | **circle** markers, warm colour |
-  | Offers | `GET /offers` | **square** markers, cool colour |
-  | Excluded offers | offers whose community has `distance_band` `inside_or_adjacent` | square with an **×**, legend "Offer excluded, inside fire" (the backend never matches these) |
-  | Matches | `GET /matches` | line from `need_community` to `offer_community`; solid = claimed, dashed = proposed |
-  | Quiet communities | `GET /events/{id}/quiet-communities` | dashed ring around the community |
+Map layers:
+| Layer | Source | Style |
+|---|---|---|
+| Fire perimeter | `perimeter` | translucent warm fill, dashed outline |
+| Communities | `communities` | label; evacuated vs host styled differently |
+| Needs | `GET /needs` (not escalated, not hidden) | **circles**, warm colour |
+| Offers | `GET /offers` (not withdrawn) | **squares**, cool colour |
+| Excluded offers | offers whose community has `distance_band` `inside_or_adjacent` | square with **×**, "Offer excluded, inside fire" |
+| Matches | `GET /matches` | line need → offer community; solid = accepted, dashed = suggested |
+| Quiet communities | `quiet: true` or the quiet endpoint | dashed ring |
+| Remote | `hard_to_reach` from `/priority` cards, or `access_barrier` from the quiet endpoint | optional heat or badge on remote communities |
 
-- Needs and offers differ by **shape**, not just colour (warm/cool alone fails for common
-  colour blindness).
-- We only know the community, not where in it. Scatter markers in a small circle around the
-  community point and say "Locations are community level" under the legend.
-- Draw only what the data has. No roads, highways or "single road out" lines: road data
-  isn't in our dataset.
-- Use a real map library (Leaflet or MapLibre) with the real coordinates once Person A's
-  endpoint exists. Before that, a schematic with "Layout is illustrative" is fine.
+- Shapes, not just colours, separate needs and offers (colour blindness).
+- Only community-level locations: scatter markers slightly around the community point and
+  say "Locations are community level".
+- No roads or "single road out": not in our data.
+- Use Leaflet or MapLibre with real coordinates.
 
-### `GET /events/{event_id}/quiet-communities` (planned)
+### `GET /events/{event_id}/quiet-communities`
 ```json
-[
-  {"community": "Stanley Mission", "distance_band": "0-25km", "needs_received": 0,
-   "access_barrier": 0.7,
-   "text": "No reports, may need checking. Contact a coordinator, do not travel into the fire zone."}
-]
+[{"community": "Stanley Mission", "distance_band": "0-25km", "needs_received": 0,
+  "access_barrier": 0.7, "note": "..."}]
 ```
-Draw a dashed ring on the map and list them in a small "Quiet communities" panel. (Values
-above are illustrative.)
+Sorted by `access_barrier` (most remote first). (Values illustrative.) A's current note text
+still says "Contact a coordinator". Show the rule 4 wording from section 2 instead, until A
+updates it.
 
-### `GET /insights/summary?event_id=` and `GET /insights/coverage` (planned)
-Aggregates from the real dataset only (counts by direction, aid type, urgency, week; rows per
-evacuated community per event). Use for the Context screen. No row-level data.
+### `GET /insights/summary?event_id=` and `GET /insights/coverage`
+Real-data aggregates only, for the Context screen.
 
-### `POST /ingest` and `GET /feed/peek` (planned)
-- `POST /ingest` body `{text, channel, event_id}` returns the parsed items. It does **not**
-  store them. Use it for a "paste a post to see how it's parsed" demo box.
-- `GET /feed/peek` returns the next post and its parse without consuming it.
+### `POST /ingest` and `GET /feed/peek`
+- `POST /ingest` body `{text, channel, event_id}` returns parsed Needs/Offers **without
+  storing them**. Use for a "paste a post, see how it's read" demo box.
+- `GET /feed/peek` returns `{post, parsed}` for the next feed post without consuming it.
 
 ---
 
-## 9. Demo script (what the UI must support)
+## 9. Demo script
 
-1. `POST /reset?seed=20`, then turn on Live.
-2. Posts stream into the feed. Matches appear on the map and in the queue. A clinical post
-   (oxygen, dialysis) jumps to the top as "Formal services".
-3. Show a low-confidence item in the queue and approve it, so it gets matched.
-4. Open the compare panel: optimal serves more needs and more health needs than first-come.
-5. Show quiet communities: places near the fire with no posts.
-6. Open the equity panel: hard-to-reach communities aren't left behind.
+1. `POST /reset?seed=20`, turn on Live. Posts stream in, the priority board fills, matches
+   appear on the map.
+2. A medical post (oxygen) appears on top as "Needs medical services".
+3. Point at a remote community's card: "Hard to reach +0.7", ranked above a closer one.
+4. Open **I can help** with the accessible van: it was suggested to the wheelchair user,
+   not the person who posted first. Accept it.
+5. Open **I need help** as that person and confirm.
+6. Show **Coordinated vs first come**: more people and more health needs served.
+7. Show quiet communities: places near the fire with no posts.
 
 ## 10. Known limits right now
 
-- Until Person A merges: every new post is the same insulin SMS; every pair is "far"; every
-  community has barrier 0.5 (so no `barrier_high` group and `high_barrier_*` are 0); nothing
-  counts as inside the fire zone; the map, quiet-communities and insights endpoints don't
-  exist (mock them).
-- `/reset` can't restart Person A's feed from the first post; it continues where it was.
+- Until Person A's PR is merged: every tick is the same insulin post, every pair is "far",
+  every `hard_to_reach` is 0.5 (no `barrier_high` group, `high_barrier_*` are 0), nothing
+  counts as inside the fire zone, and the map, quiet and insights endpoints are missing.
+- `/reset` can't restart A's feed from the first post until it calls A's `reset_feed()`
+  (after the merge).
 - Data is lost on server restart.

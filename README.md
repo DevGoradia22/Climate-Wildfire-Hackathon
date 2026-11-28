@@ -8,22 +8,26 @@ a room for a family of five get buried, offers are missed, and help goes to whoe
 first rather than whoever needs it most.
 
 This project collects those posts in one place, turns each one into a structured need or
-offer, matches them with health needs first, and gives coordinators a single board to act on.
+offer, and matches them automatically, with health needs and remote communities first. There
+is no coordinator in the middle: helpers accept or decline the matches suggested to them, and
+the people who asked confirm.
 
 ## How it works
 
 1. **Collect.** Posts arrive from social channels. For the demo these are synthetic posts in
    the style of Reddit, YouTube comments, SMS, phone notes and intake forms.
 2. **Parse.** Each post becomes one or more needs or offers: aid type, urgency, community,
-   household size and health flags, with a confidence score. Low-confidence parses wait for a
-   coordinator to check them.
+   household size and health flags, with a confidence score. Posts that are hard to read are
+   still matched, but tagged "Unverified" with the original text shown.
 3. **Route.** Clinical needs such as oxygen or dialysis go straight to formal health services
    and are never matched to a volunteer.
 4. **Match.** Needs and offers are paired for the best result across everyone, not first come,
-   first served. Health needs, urgency and how hard a community is to reach all raise
-   priority. Households are never split, and offers inside the fire zone are excluded.
-5. **Act.** Coordinators see an action queue, unmet needs, quiet communities (places near the
-   fire with no posts) and a side-by-side of coordinated vs first-come matching.
+   first served. Health needs, urgency and how remote a community is all raise priority.
+   Households are never split, and offers inside the fire zone are excluded.
+5. **Act.** Helpers see the needs suggested to them and accept or decline. The person who
+   asked confirms, which also stops spam. A public board shows the ranked needs, what help is
+   missing, quiet communities (places near the fire with no posts) and how many more people
+   coordinated matching serves compared with first come, first served.
 
 The full flow, with diagrams and the scoring explained: [docs/backend_flow.md](docs/backend_flow.md).
 

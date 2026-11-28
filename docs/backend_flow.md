@@ -1,7 +1,8 @@
 # Backend flow
 
 How a post becomes a match, who builds which part, and what the numbers mean.
-Person A = ingest + geography, Person B = matching + coordination (see `plan_backend.md`).
+Person A = ingest + geography, Person B = matching + community actions (see `plan_backend.md`).
+There is no coordinator: the system matches automatically and people accept, decline or confirm.
 
 ## 1. The whole backend
 
@@ -21,19 +22,21 @@ flowchart TD
         INS["Real-data insights<br/>aggregates only"]
     end
 
-    subgraph B["Person B: matching + coordination"]
-        STORE[("In-memory store<br/>needs, offers, matches, reviews")]
+    subgraph B["Person B: matching + community actions"]
+        STORE[("In-memory store<br/>needs, offers, matches, notes, posts")]
         ROUTE{"route(item)"}
         ESC["Escalated<br/>to formal health services"]
-        REVIEW["In review<br/>coordinator checks the parse"]
+        UNV["Unverified tag<br/>still matched; confirmed later"]
         RULES["Hard rules<br/>which pairs are allowed"]
         SCORE["Score each allowed pair<br/>priority x fit"]
         MATCHER{"Matcher"}
         OPT["Optimal<br/>best total for everyone"]
         GREEDY["Greedy<br/>first come, first served"]
-        MATCHES["Proposed matches<br/>+ one-sentence reason"]
+        MATCHES["Suggested matches<br/>+ one-sentence reason"]
+        HELPER{"Helper"}
+        ASKER["Person who asked<br/>confirms"]
         WEAK["Weak-fit note<br/>no offer, or only poor ones"]
-        VIEWS["Coordinator views<br/>/queue, /gaps, /equity, /match/compare"]
+        VIEWS["Public overview<br/>/priority, /gaps, /equity, /match/compare"]
     end
 
     FEEDSRC --> PARSE
@@ -44,9 +47,9 @@ flowchart TD
     DATA --> INS
 
     ROUTE -- "oxygen, dialysis,<br/>stretcher, other clinical" --> ESC
-    ROUTE -- "confidence below 0.6" --> REVIEW
+    ROUTE -- "confidence below 0.6" --> UNV
     ROUTE -- "otherwise: open" --> STORE
-    REVIEW -- "POST /reviews/id/approve" --> STORE
+    UNV --> STORE
     ESC --> STORE
 
     STORE --> RULES
@@ -58,11 +61,13 @@ flowchart TD
     MATCHER -. "baseline for comparison" .-> GREEDY
     OPT --> MATCHES
     OPT --> WEAK
-    MATCHES -- "POST /matches/id/claim" --> STORE
+    MATCHES -- "GET /suggestions" --> HELPER
+    HELPER -- "accept" --> ASKER
+    HELPER -. "decline: re-match" .-> MATCHER
+    ASKER -- "confirm" --> STORE
     MATCHES --> VIEWS
     WEAK --> VIEWS
     ESC --> VIEWS
-    REVIEW --> VIEWS
 
     STORE -. "need_counts" .-> QUIET
     GEO --> QUIET
@@ -77,22 +82,24 @@ functions in `plan_backend.md` section 4).
 ```mermaid
 stateDiagram-v2
     [*] --> escalated: clinical flag (oxygen, dialysis, stretcher)
-    [*] --> in_review: parse confidence below 0.6
-    [*] --> open: everything else
-    in_review --> open: coordinator approves
-    open --> matched: matcher finds an offer
-    matched --> open: re-plan gives its offer to a more urgent need
-    matched --> claimed: helper confirms
-    open --> escalated: coordinator escalates
-    matched --> escalated: coordinator escalates, offer is freed
-    claimed --> escalated: coordinator escalates, offer is freed
+    [*] --> open: everything else (unclear posts too, tagged unverified)
+    open --> matched: matcher suggests a helper
+    matched --> open: re-plan gives the offer to a more urgent need
+    matched --> open: helper declines
+    matched --> claimed: helper accepts
+    claimed --> claimed: person who asked confirms
+    open --> escalated: anyone flags it as medical
+    matched --> escalated: flagged as medical, offer is freed
+    claimed --> escalated: flagged as medical, offer is freed
+    open --> hidden: 3 spam reports
+    matched --> hidden: 3 spam reports, offer is freed
     escalated --> [*]: handled by formal services
     claimed --> [*]
 ```
 
 An offer is simpler: `open` until its capacity is used up (`exhausted`). It goes back to
-`open` if an escalation frees capacity. A low-confidence offer stays `open` but is kept out of
-matching until a coordinator approves it.
+`open` when capacity is freed (decline, escalation, spam removal). Three spam reports make it
+`withdrawn`. A low-confidence offer is matched like any other, tagged unverified.
 
 ## 3. What happens on one live tick (`POST /tick`)
 
@@ -111,7 +118,7 @@ sequenceDiagram
     B->>S: ingest each item (route, then store)
     B->>M: run optimal matching
     M->>S: save matches, update statuses, refresh weak-fit notes
-    B-->>UI: post text, parsed items, review notes, new matches
+    B-->>UI: post text, parsed items, notes, new matches
 ```
 
 ## 4. The parts a chart can't show
@@ -121,10 +128,11 @@ sequenceDiagram
   it is that it read the post correctly. It starts at 1.0 and loses points when something is
   missing or contradictory: no community found, no aid type found, both "need" and "can
   offer" words in one post.
-- **Below 0.6** a human checks it first. A need becomes `in_review`. An offer stays `open`
-  but the hard rules skip it. Both appear in `/queue` with "Check the parse…".
-- `POST /reviews/{id}/approve` means a person checked it. Confidence is set to 1.0 and
-  matching runs again.
+- **Below 0.6** the item is still matched (there is no coordinator to hold it for), but it
+  gets an **Unverified** tag and the original post text is shown, so the helper can check.
+- When the person who asked confirms the match (`POST /matches/{id}/confirm`), the need is
+  treated as verified: confidence becomes 1.0 and the tag goes away.
+- An LLM second pass on unclear posts is optional, if Person A builds it.
 - Clinical needs are escalated **before** confidence is looked at, so a badly parsed oxygen
   request still goes to formal services.
 - Forms typed by a person get confidence 1.0 (nothing to guess).
@@ -170,23 +178,36 @@ capped at 400 km. Host communities score 0 remoteness. "Single road out" and
 - **Optimal** picks all pairs at once to get the highest total score, solved as a small
   integer program (`scipy.optimize.milp`). It will hold a wheelchair-accessible van for the
   wheelchair user who posted second.
-- Every new post re-plans all **proposed** (unclaimed) matches, not just the new one. A
-  proposed match is a suggestion that can still move to a more urgent need. A **claimed**
-  match never moves. A pair that survives a re-plan keeps its match id.
-- `/match/compare` replays both from the same starting point (unclaimed matches set aside,
+- Every new post re-plans all **suggested** matches (helper hasn't accepted yet), not just
+  the new one, so a suggestion can still move to a more urgent need. Once a helper
+  **accepts**, the match never moves. A pair that survives a re-plan keeps its match id.
+- A helper who **declines** is never suggested that need again; the need is re-matched.
+- `/match/compare` replays both from the same starting point (unaccepted matches set aside,
   then restored) and reports needs served, health needs served and high-barrier needs
   served. This side-by-side is the main demo result.
 
 ### Weak fit
 After each optimal run, every still-open need is checked. If no offer is allowed it gets
 "No feasible offer yet: <reason>". If its best possible offer scores under 25% of the best
-pair in the system, it gets "Only weak offers available". Both show in `/queue` so a
-coordinator can recruit help.
+pair in the system, it gets "Only distant or weak offers so far". Both show on the need's
+card, so the community can see what help is missing.
 
 ### Quiet communities (Person A)
 Evacuated communities inside or within 25 km of the fire that have 0 or 1 needs. No posts
-doesn't mean no need; often it means no connectivity. The suggested action is to contact a
-coordinator, never to travel into the fire zone.
+doesn't mean no need; often it means no connectivity. The suggested action is to contact
+local emergency services, never to travel into the fire zone.
+
+### Remote areas
+Remoteness is one of our two differentiators. It enters matching through `hard_to_reach`
+(Person A's access barrier: distance to the nearest host town plus closeness to the fire),
+which raises a need's priority by up to +1 inside the formula. Every need card shows it,
+`/equity` reports how many remote needs are served, and quiet communities flag remote places
+that aren't posting at all.
+
+### Spam
+Matches only count once the helper accepts **and** the person who asked confirms. Anyone can
+report a post; after 3 reports a need is hidden (an offer is withdrawn) and whatever it held
+is re-matched. Hidden needs don't count toward quiet communities.
 
 ### Other things to know
 - **Synthetic only.** Every Post/Need/Offer/Match has `synthetic: true`, and the model
