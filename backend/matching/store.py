@@ -4,6 +4,7 @@ Person A calls need_counts(); its signature is frozen.
 Everything lives in module-level dicts, so it lasts as long as the server process.
 """
 
+import threading
 from collections import Counter
 from typing import Dict, List, Optional, Union
 
@@ -16,6 +17,11 @@ _needs: Dict[str, Need] = {}
 _offers: Dict[str, Offer] = {}
 _matches: Dict[str, Match] = {}
 _reviews: Dict[str, ReviewItem] = {}
+
+# FastAPI runs requests in parallel threads. Hold this lock for any read-plan-write
+# sequence (matching, compare, escalate), or two runs can hand out the same capacity.
+# Re-entrant so a locked function can call another locked function.
+lock = threading.RLock()
 
 
 def reset() -> None:
@@ -93,6 +99,10 @@ def list_reviews(event_id: str) -> List[ReviewItem]:
     return [r for r in _reviews.values() if event_of(r) == event_id]
 
 
+def remove_review(review_id: str) -> None:
+    del _reviews[review_id]
+
+
 def clear_reviews(event_id: str, reason: str) -> None:
     """Drop this event's review items with this reason (used to refresh weak-fit flags)."""
     for r in list_reviews(event_id):
@@ -108,7 +118,8 @@ def remaining_capacity(offer_id: str) -> int:
 
 def need_counts(event_id: str) -> Dict[str, int]:
     """Number of Needs received per community for this event (all statuses)."""
-    return dict(Counter(n.community for n in _needs.values() if n.event_id == event_id))
+    with lock:  # called from A's routes, which run in other threads
+        return dict(Counter(n.community for n in _needs.values() if n.event_id == event_id))
 
 
 def ingest(item: Union[Need, Offer]) -> Union[Need, Offer]:

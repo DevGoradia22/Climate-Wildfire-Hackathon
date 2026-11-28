@@ -76,32 +76,50 @@ def plan_greedy(event_id: str) -> List[Pair]:
 PLANNERS = {"optimal": plan_optimal, "greedy": plan_greedy}
 
 
+# Coordinator-facing names where the vocabulary value reads badly with "_" swapped for " ".
+AID_LABELS = {
+    "food_water": "food and water",
+    "supplies_goods": "supplies",
+    "chronic_care_medication": "medication refill",
+    "mobility_disability_support": "mobility support",
+    "information_navigation": "information",
+    "emotional_social_support": "emotional support",
+    "medical_health": "medical",
+    "equipment_tools": "equipment",
+}
+
+
+def aid_label(aid_type: str) -> str:
+    return AID_LABELS.get(aid_type, aid_type.replace("_", " "))
+
+
 def reason(need: Need, offer: Offer, left_after: int) -> str:
     tier = geo.community_tier(need.community, offer.community, need.event_id)
     flags = [f.replace("_", " ") for f in need.health_flags]
     detail = ", ".join([need.urgency.replace("_", " ")] + flags)
     who = f"household of {need.household_size}" if need.household_size > 1 else "1 person"
-    return (f"{need.aid_type.replace('_', ' ').capitalize()} need in {need.community} "
+    return (f"{aid_label(need.aid_type).capitalize()} need in {need.community} "
             f"({detail}, {who}) matched to an offer in {offer.community} ({tier}); "
             f"{left_after} of {offer.capacity} left.")
 
 
 def run(event_id: str, mode: str = "optimal") -> List[Match]:
     """Plan, then commit: store Matches, update statuses, refresh weak-fit reviews."""
-    created = []
-    for p in PLANNERS[mode](event_id):
-        left_after = store.remaining_capacity(p.offer.id) - p.need.household_size
-        created.append(store.add_match(Match(
-            id=f"m_{uuid.uuid4().hex[:10]}", need_id=p.need.id, offer_id=p.offer.id,
-            units=p.need.household_size, score=round(p.score, 3),
-            reason=reason(p.need, p.offer, left_after), mode=mode,
-        )))
-        p.need.status = "matched"
-        if left_after <= 0:
-            p.offer.status = "exhausted"
-    if mode == "optimal":
-        flag_weak_fits(event_id)
-    return created
+    with store.lock:
+        created = []
+        for p in PLANNERS[mode](event_id):
+            left_after = store.remaining_capacity(p.offer.id) - p.need.household_size
+            created.append(store.add_match(Match(
+                id=f"m_{uuid.uuid4().hex[:10]}", need_id=p.need.id, offer_id=p.offer.id,
+                units=p.need.household_size, score=round(p.score, 3),
+                reason=reason(p.need, p.offer, left_after), mode=mode,
+            )))
+            p.need.status = "matched"
+            if left_after <= 0:
+                p.offer.status = "exhausted"
+        if mode == "optimal":
+            flag_weak_fits(event_id)
+        return created
 
 
 def flag_weak_fits(event_id: str) -> List[ReviewItem]:
@@ -130,7 +148,7 @@ def nearest_blocker(need: Need) -> str:
     offers = store.list_offers(need.event_id)
     same_type = [o for o in offers if need.aid_type in o.aid_types]
     if not same_type:
-        return f"nobody has offered {need.aid_type.replace('_', ' ')}."
+        return f"nobody has offered {aid_label(need.aid_type)}."
     return rules.violation(need, same_type[0]) or "capacity is taken by other matches."
 
 
@@ -141,24 +159,25 @@ def compare(event_id: str) -> Dict[str, dict]:
     Needed because new needs and offers are matched as they arrive, so comparing only the
     leftovers would almost always show zero for both modes.
     """
-    proposed = [m for m in store.list_matches(event_id) if m.status == "proposed"]
-    need_status = {n.id: n.status for n in store.list_needs(event_id)}
-    offer_status = {o.id: o.status for o in store.list_offers(event_id)}
-    for m in proposed:
-        store.remove_match(m.id)
-        store.get_need(m.need_id).status = "open"
-    for o in store.list_offers(event_id, "exhausted"):
-        if store.remaining_capacity(o.id) > 0:
-            o.status = "open"
-    try:
-        return _compare_open(event_id)
-    finally:
+    with store.lock:  # other requests must not see the temporary state
+        proposed = [m for m in store.list_matches(event_id) if m.status == "proposed"]
+        need_status = {n.id: n.status for n in store.list_needs(event_id)}
+        offer_status = {o.id: o.status for o in store.list_offers(event_id)}
         for m in proposed:
-            store.add_match(m)
-        for n in store.list_needs(event_id):
-            n.status = need_status[n.id]
-        for o in store.list_offers(event_id):
-            o.status = offer_status[o.id]
+            store.remove_match(m.id)
+            store.get_need(m.need_id).status = "open"
+        for o in store.list_offers(event_id, "exhausted"):
+            if store.remaining_capacity(o.id) > 0:
+                o.status = "open"
+        try:
+            return _compare_open(event_id)
+        finally:
+            for m in proposed:
+                store.add_match(m)
+            for n in store.list_needs(event_id):
+                n.status = need_status[n.id]
+            for o in store.list_offers(event_id):
+                o.status = offer_status[o.id]
 
 
 def _compare_open(event_id: str) -> Dict[str, dict]:

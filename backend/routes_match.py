@@ -1,5 +1,6 @@
 """HTTP routes for needs, offers, matching and coordinator views. OWNER: Person B."""
 
+import functools
 import uuid
 from collections import defaultdict
 from typing import List, Literal, Optional
@@ -40,6 +41,15 @@ class OfferIn(BaseModel):
     accessible: bool = False
 
 
+def _locked(fn):
+    """Run the whole request while holding the store lock (see store.lock)."""
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        with store.lock:
+            return fn(*args, **kwargs)
+    return wrapper
+
+
 def _new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:10]}"
 
@@ -55,27 +65,32 @@ def _ingest_and_match(item):
 
 
 @router.post("/needs")
+@_locked
 def create_need(body: NeedIn):
     nid = _new_id("n")
     return _ingest_and_match(Need(id=nid, household_id=nid, **body.model_dump()))
 
 
 @router.post("/offers")
+@_locked
 def create_offer(body: OfferIn):
     return _ingest_and_match(Offer(id=_new_id("o"), **body.model_dump()))
 
 
 @router.get("/needs")
+@_locked
 def list_needs(event_id: str = DEMO_EVENT, status: Optional[str] = None) -> List[Need]:
     return store.list_needs(event_id, status)
 
 
 @router.get("/offers")
+@_locked
 def list_offers(event_id: str = DEMO_EVENT, status: Optional[str] = None) -> List[Offer]:
     return store.list_offers(event_id, status)
 
 
 @router.get("/matches")
+@_locked
 def list_matches(event_id: str = DEMO_EVENT):
     """Matches with both communities attached, so the map can draw a line per match."""
     out = []
@@ -87,42 +102,56 @@ def list_matches(event_id: str = DEMO_EVENT):
 
 
 @router.post("/match/run")
+@_locked
 def run_matching(event_id: str = DEMO_EVENT, mode: Mode = "optimal"):
     return matcher.run(event_id, mode)
 
 
 @router.get("/match/compare")
+@_locked
 def compare_matching(event_id: str = DEMO_EVENT):
     return matcher.compare(event_id)
 
 
 @router.get("/queue")
+@_locked
 def action_queue(event_id: str = DEMO_EVENT):
-    """What a coordinator should do next. Clinical escalations always sit on top."""
+    """What a coordinator should do next. Order: clinical escalations, then offers waiting
+    for a parse check (they hold back supply), then needs by priority."""
     proposed = {m.need_id: m for m in store.list_matches(event_id) if m.status == "proposed"}
     items = []
     for need in store.list_needs(event_id):
         review = _review_for(need.id, event_id)
         if need.status == "escalated":
-            action = "Call formal health services"
+            action, rank = "Call formal health services", 0
         elif need.status == "in_review":
-            action = "Check the parse against the original post"
+            action, rank = "Check the parse against the original post, then approve", 2
         elif need.status == "open":
-            action = "Find or recruit an offer"
+            action, rank = "Find or recruit an offer", 2
         elif need.id in proposed:
-            action = "Confirm and claim the proposed match"
+            action, rank = "Confirm and claim the proposed match", 2
         else:
             continue  # claimed: nothing left to do
         items.append({
-            "need": need, "priority": round(priority(need), 3), "action": action,
-            "note": review.note if review else None,
+            "kind": "need", "item": need, "priority": round(priority(need), 3), "rank": rank,
+            "action": action, "note": review.note if review else None,
             "match": proposed.get(need.id),
         })
-    items.sort(key=lambda i: (i["need"].status != "escalated", -i["priority"]))
+    for r in store.list_reviews(event_id):
+        if r.offer_id and r.reason == "low_confidence":
+            items.append({
+                "kind": "offer", "item": store.get_offer(r.offer_id), "priority": None, "rank": 1,
+                "action": "Check the parse against the original post, then approve",
+                "note": r.note, "match": None,
+            })
+    items.sort(key=lambda i: (i["rank"], -(i["priority"] or 0)))
+    for i in items:
+        del i["rank"]
     return items
 
 
 @router.get("/gaps")
+@_locked
 def gaps(event_id: str = DEMO_EVENT):
     """Unmet needs (open or in review) by community and aid type. Escalated needs are
     counted separately because they belong to formal services, not mutual aid."""
@@ -138,6 +167,7 @@ def gaps(event_id: str = DEMO_EVENT):
 
 
 @router.get("/equity")
+@_locked
 def equity(event_id: str = DEMO_EVENT):
     """Share of needs served, by access-barrier bucket and by health vs non-health.
     Escalated needs are left out of the shares and reported on their own."""
@@ -159,6 +189,7 @@ def equity(event_id: str = DEMO_EVENT):
 
 
 @router.post("/matches/{match_id}/claim")
+@_locked
 def claim_match(match_id: str):
     match = store.get_match(match_id)
     if match is None:
@@ -169,6 +200,7 @@ def claim_match(match_id: str):
 
 
 @router.post("/needs/{need_id}/escalate")
+@_locked
 def escalate_need(need_id: str):
     """Coordinator sends a need to formal services. Any match it had is released."""
     need = store.get_need(need_id)
@@ -183,10 +215,28 @@ def escalate_need(need_id: str):
     need.status = "escalated"
     store.add_review(ReviewItem(id=f"rev_{need_id}", need_id=need_id, reason="clinical_escalation",
                                 note="Escalated by a coordinator to formal services."))
+    # Re-match so the freed offer goes to someone else; this also clears the old weak-fit note.
+    matcher.run(need.event_id)
     return need
 
 
+@router.post("/reviews/{item_id}/approve")
+@_locked
+def approve_parse(item_id: str):
+    """A coordinator checked a low-confidence parse and it is right: release it to matching."""
+    item = store.get_need(item_id) or store.get_offer(item_id)
+    review = item and _review_for(item_id, item.event_id)
+    if review is None or review.reason != "low_confidence":
+        raise HTTPException(404, "no parse waiting for review with this id")
+    store.remove_review(review.id)
+    item.parse_confidence = 1.0  # checked by a person
+    if isinstance(item, Need):
+        item.status = "open"
+    return {"item": item, "new_matches": matcher.run(item.event_id)}
+
+
 @router.post("/tick")
+@_locked
 def tick(event_id: str = DEMO_EVENT):
     """Live demo: the next synthetic post arrives, is parsed, routed and matched."""
     post = next_post(event_id)
@@ -203,6 +253,7 @@ def tick(event_id: str = DEMO_EVENT):
 
 
 @router.post("/reset")
+@_locked
 def reset(event_id: str = DEMO_EVENT, seed: int = Query(0, ge=0)):
     """Clear all data, then load `seed` synthetic posts and run optimal matching."""
     store.reset()
