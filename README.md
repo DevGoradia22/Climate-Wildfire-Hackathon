@@ -1,63 +1,89 @@
-# Climate-Wildfire-Hackathon## Project Summary: Wildfire Evacuation Mutual Aid Dashboard
+# Wildfire Evacuation Relief Board
 
-**Event:** Climate + Health Hackathon: Mutual Aid for Wildfire Evacuation (Nov 28, 2026, Enterprise Square)
+Built at the Climate + Health Hackathon (University of Alberta, November 28, 2026).
 
-### Problem
-During sudden wildfire evacuations, the first 24-72 hours are critical and formal services take time to mobilise. Evacuees, tourists and responders post urgent needs (shelter, chronic-care refills, medical aid, accessible transport) across many uncoordinated feeds. Offers are missed, resources are duplicated and relief is delayed.
+In the first 24 to 72 hours of a wildfire evacuation, people post what they need and what they
+can offer across dozens of social feeds. Requests for insulin, a wheelchair-accessible ride or
+a room for a family of five get buried, offers are missed, and help goes to whoever posted
+first rather than whoever needs it most.
 
-### Key insight
-Evacuees don't lack help, they lack a way to find it. Evacuation is "a human-support challenge under extreme time pressure," not just a logistics problem. Our tool is a **coordination layer**: it matches needs to nearby offers, puts the most vulnerable first, shows trustworthy information, and reaches people who are not online.
+This project collects those posts in one place, turns each one into a structured need or
+offer, matches them with health needs first, and gives coordinators a single board to act on.
 
-Insights from the Climate Change + Health Action Talk (Nov 27, 2026):
-- The most urgent needs are simple: water, food, bathrooms, Wi-Fi and charging, a safe place to gather, reliable information.
-- Equity matters: people without vehicles, seniors, people with disabilities or health needs, and Indigenous and remote communities are most affected.
-- Mutual aid complements formal emergency services; it does not replace them.
-- Support must continue after public attention fades (longer-term trauma and recovery).
-- Technology can help and exclude, so non-digital pathways are needed.
+## How it works
 
-### Dataset
-Wildfire Collective Hackathon mutual-aid dataset (release dated Nov 24, 2026): 208 rows, 29 columns, one row per public Reddit post/comment, YouTube video, news article or web page across 8 wildfire events (2021-2026). It is de-identified and contains no source text or links. Each row is classified by a model (direction, aid type, urgency, actor, beneficiary, etc.).
+1. **Collect.** Posts arrive from social channels. For the demo these are synthetic posts in
+   the style of Reddit, YouTube comments, SMS, phone notes and intake forms.
+2. **Parse.** Each post becomes one or more needs or offers: aid type, urgency, community,
+   household size and health flags, with a confidence score. Low-confidence parses wait for a
+   coordinator to check them.
+3. **Route.** Clinical needs such as oxygen or dialysis go straight to formal health services
+   and are never matched to a volunteer.
+4. **Match.** Needs and offers are paired for the best result across everyone, not first come,
+   first served. Health needs, urgency and how hard a community is to reach all raise
+   priority. Households are never split, and offers inside the fire zone are excluded.
+5. **Act.** Coordinators see an action queue, unmet needs, quiet communities (places near the
+   fire with no posts) and a side-by-side of coordinated vs first-come matching.
 
-Observations from the CSV (the data dictionary PDF's counts appear out of date, so use the CSV):
-- Jasper 2024 dominates (125 of 208 rows). Platforms: Reddit 147, YouTube 30, news 26, web 5.
-- Direction: reports_on_aid 89, request 43, offer 39, coordination 32, both 5.
-- Urgency: short_term 94, immediate 68, ongoing_recovery 38 (36 of those are Jasper), not_applicable 8.
-- `information_navigation` is the most common aid type (86 rows).
-- Health and accessibility content is very thin (chronic_care_medication 5 primary, medical_health 3, accessible_transport 1, mobility_disability_support 0), which is itself a finding: these needs are buried or invisible on social media.
-- `destination_region` is unspecified on 137 rows and `origin_region` on 82, so location detail is coarse (community level).
+The full flow, with diagrams and the scoring explained: [docs/backend_flow.md](docs/backend_flow.md).
 
-The labels classify rows but do not rank them. Prioritisation is our layer.
+## Repository
 
-### Proposed features
-1. **Personalised "Help near me" list.** The helper chooses their community and what they can offer (car, spare room, supplies, time). The list is ranked by:
-   `priority = urgency x need severity x proximity x fit`
-   - Urgency: immediate > short_term > ongoing_recovery
-   - Need severity: health-critical needs first (chronic-care medication, medical, accessible transport, mobility)
-   - Proximity: community-level tiers (same community, within ~100 km, elsewhere)
-   - Fit: whether the helper can meet the need
-   - Each item shows a "why am I seeing this?" note, and a "claim" button reduces duplicate responses.
-2. **"I need help" view** showing matching offers.
-3. **Verified information panel** separating official sources from individual posts.
-4. **Timeline** of activity by week (use `date_week`), including the recovery tail.
-5. **Silent-zone map layer.** Highlight the affected area and flag places with no requests as "no reports, may need checking" (no requests does not mean no need). Safe actions: check in remotely, flag the area to a coordinator or emergency contact; do not encourage untrained people to enter active fire zones.
-6. **Reaching people who are offline:**
-   - Proxy submissions ("I'm submitting for someone else") by neighbours, relatives or shelter volunteers
-   - Print/read-aloud view of current offers for reception centres
-   - Next step: phone/SMS intake
+| Path | What it is |
+|---|---|
+| `backend/models.py` | Shared data types (Need, Offer, Match, Post) |
+| `backend/ingest/`, `backend/geo.py` | Synthetic feed, parser, community and fire geography |
+| `backend/matching/` | Store, routing, hard rules, scoring, matcher |
+| `backend/routes_*.py` | HTTP endpoints |
+| `data/` | Hackathon dataset, context files and their documentation (Git LFS) |
+| `docs/` | Flowcharts and the frontend API guide |
 
-### Limitations
-- Small sample (208 rows); results are indicative, not statistical.
-- Only relevance was validated (32 hand-labelled records). Urgency, aid type, actor type and beneficiary are unvalidated model output; spot-check before relying on them.
-- Facebook and TikTok are not in the data, so findings understate real-world activity.
-- Summerland 2026 has no fire perimeter, so spatial joins return nothing for it.
-- Burned-area perimeters are historical (NBAC); a live version would use a current perimeter feed.
-- Community coordinates are approximate; use distance bands, not exact kilometres.
-- Dashboard data is sample data from the research dataset; a real version would ingest live posts and collect location at posting time.
+## Run the backend
 
-### Privacy and data-use obligations
-- No re-identification of anyone; do not trace rows to source accounts or posts.
-- The `paraphrase` column is a model-written summary, not a quotation. Label it "AI summary" if displayed.
-- Do not use the data to evaluate, score or make decisions about individual people.
-- Report any row that still contains a name, address or contact details and stop using it.
-- In the tool: use coarse location by default (community, not address), make location opt-in, and show helpers an approximate area only.
-- Share findings only in aggregated or de-identified form. Cite as: Wildfire Collective Hackathon mutual-aid dataset, release dated Nov 24, 2026, naming the event_id values used.
+Tested on Python 3.9. Requires [Git LFS](https://git-lfs.com).
+
+```bash
+git lfs install
+git lfs pull --include="data/*.csv,data/*.json"
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn backend.app:app --reload
+```
+
+Open http://127.0.0.1:8000/docs for every endpoint. To load demo data, call
+`POST /reset?seed=20`, then `POST /tick` to simulate each new post.
+
+## Documentation
+
+| Document | For |
+|---|---|
+| [docs/backend_flow.md](docs/backend_flow.md) | How a post becomes a match, with diagrams |
+| [docs/frontend_api.md](docs/frontend_api.md) | Endpoints, example responses and screen layouts |
+| [plan_backend.md](plan_backend.md) | Build plan and how the backend work was split |
+| [Data dictionary](data/Wildfire%20Mutual%20Aid%20Dataset%20%E2%80%94%20Data%20Dictionary.pdf), [Data sources](data/Wildfire%20Mutual%20Aid%20Dataset%20%E2%80%94%20Data%20Sources.pdf) | The dataset's columns, sources and terms |
+
+## Data and privacy
+
+The hackathon dataset holds 208 de-identified public posts, comments, videos and articles about
+mutual aid across eight wildfire events in Alberta, British Columbia and Saskatchewan
+(2021–2026). It came from public posts by people who did not consent to research use, so:
+
+- Matching runs only on synthetic posts. Real rows are used only as aggregate context, never
+  scored or matched as individuals.
+- Locations are kept at community level. No names, addresses or contact details.
+- The dataset's `paraphrase` column is model-written and is never presented as anyone's words.
+
+## Limitations
+
+- Facebook and TikTok are not in the dataset, so it understates real activity.
+- Health and accessibility posts are rare in the real data (5 rows with medication refills as
+  the main aid type, 1 mentioning accessible transport), which is part of why the demo uses
+  synthetic posts.
+- Community coordinates are approximate; distances are used only as coarse bands.
+- The 2026 Summerland fire has no burned-area perimeter yet.
+- The demo keeps data in memory and resets when the server restarts.
+
+## Citation
+
+Wildfire Collective Hackathon mutual-aid dataset, release dated November 24, 2026. Demo event:
+`sk_2025_north`.
