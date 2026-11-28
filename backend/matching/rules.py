@@ -4,7 +4,6 @@ from typing import Optional
 
 from backend import geo
 from backend.matching import store
-from backend.matching.routing import LOW_CONFIDENCE
 from backend.models import ESCALATE_FLAGS, Need, Offer
 
 TRANSPORT_TYPES = {"transportation", "accessible_transport"}
@@ -21,8 +20,8 @@ def violation(need: Need, offer: Offer) -> Optional[str]:
         return f"need is {need.status}"
     if offer.status != "open":
         return f"offer is {offer.status}"
-    if offer.parse_confidence < LOW_CONFIDENCE:
-        return "offer parse needs review"
+    if store.is_declined(need.id, offer.id):
+        return "the helper declined this one"
     if need.aid_type not in offer.aid_types:
         return f"offer does not include {need.aid_type}"
     if store.remaining_capacity(offer.id) < need.household_size:

@@ -6,7 +6,7 @@ Everything lives in module-level dicts, so it lasts as long as the server proces
 
 import threading
 from collections import Counter
-from typing import Dict, List, Optional, Union
+from typing import Dict, List, Optional, Set, Tuple, Union
 
 from backend.ingest.feed import next_post
 from backend.ingest.parser import parse
@@ -17,6 +17,9 @@ _needs: Dict[str, Need] = {}
 _offers: Dict[str, Offer] = {}
 _matches: Dict[str, Match] = {}
 _reviews: Dict[str, ReviewItem] = {}
+_posts: Dict[str, Post] = {}  # original post text, so people can check an unverified parse
+_declined: Set[Tuple[str, str]] = set()  # (need_id, offer_id) pairs a helper said no to
+_reports: Counter = Counter()  # item id -> spam reports received
 
 # FastAPI runs requests in parallel threads. Hold this lock for any read-plan-write
 # sequence (matching, compare, escalate), or two runs can hand out the same capacity.
@@ -29,6 +32,32 @@ def reset() -> None:
     _offers.clear()
     _matches.clear()
     _reviews.clear()
+    _posts.clear()
+    _declined.clear()
+    _reports.clear()
+
+
+def add_post(post: Post) -> Post:
+    _posts[post.id] = post
+    return post
+
+
+def get_post(post_id: Optional[str]) -> Optional[Post]:
+    return _posts.get(post_id) if post_id else None
+
+
+def decline(need_id: str, offer_id: str) -> None:
+    _declined.add((need_id, offer_id))
+
+
+def is_declined(need_id: str, offer_id: str) -> bool:
+    return (need_id, offer_id) in _declined
+
+
+def report(item_id: str) -> int:
+    """Record one spam report and return the total for this item."""
+    _reports[item_id] += 1
+    return _reports[item_id]
 
 
 def add_need(need: Need) -> Need:
@@ -103,6 +132,13 @@ def remove_review(review_id: str) -> None:
     del _reviews[review_id]
 
 
+def clear_item_notes(item_id: str, reason: str) -> None:
+    """Drop this item's notes with this reason (e.g. 'low_confidence' once confirmed)."""
+    for r in list(_reviews.values()):
+        if r.reason == reason and item_id in (r.need_id, r.offer_id):
+            del _reviews[r.id]
+
+
 def clear_reviews(event_id: str, reason: str) -> None:
     """Drop this event's review items with this reason (used to refresh weak-fit flags)."""
     for r in list_reviews(event_id):
@@ -117,9 +153,10 @@ def remaining_capacity(offer_id: str) -> int:
 
 
 def need_counts(event_id: str) -> Dict[str, int]:
-    """Number of Needs received per community for this event (all statuses)."""
+    """Number of Needs received per community for this event. Needs hidden as spam don't count."""
     with lock:  # called from A's routes, which run in other threads
-        return dict(Counter(n.community for n in _needs.values() if n.event_id == event_id))
+        return dict(Counter(n.community for n in _needs.values()
+                            if n.event_id == event_id and n.status != "hidden"))
 
 
 def ingest(item: Union[Need, Offer]) -> Union[Need, Offer]:
@@ -134,7 +171,7 @@ def seed(event_id: str, n: int) -> List[Post]:
     """Pull n posts from the synthetic feed, parse, route and store the results."""
     posts = []
     for _ in range(n):
-        post = next_post(event_id)
+        post = add_post(next_post(event_id))
         for item in parse(post):
             ingest(item)
         posts.append(post)

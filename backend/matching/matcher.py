@@ -163,7 +163,7 @@ def flag_weak_fits(event_id: str) -> List[ReviewItem]:
         if need.id not in best:
             note = "No feasible offer yet: " + nearest_blocker(need)
         elif best[need.id] < WEAK_FIT_RATIO * top:
-            note = "Only weak offers available; consider a coordinator call."
+            note = "Only distant or weak offers so far; more local help is needed."
         else:
             continue
         flagged.append(store.add_review(ReviewItem(

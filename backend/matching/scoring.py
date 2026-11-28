@@ -20,13 +20,25 @@ def is_health(need: Need) -> bool:
     return need.aid_type in HEALTH_AID_TYPES or any(f != "no_vehicle" for f in need.health_flags)
 
 
+def breakdown(need: Need) -> dict:
+    """The parts of priority(), so people can see why a need is ranked where it is.
+    hard_to_reach is the community's access barrier: remoteness from host towns plus
+    closeness to the fire (computed by Person A's geo.access_barrier)."""
+    parts = {
+        "urgency": WEIGHTS["urgency"][need.urgency],
+        "health": WEIGHTS["health_mult"] if is_health(need) else 1.0,
+        "hard_to_reach": round(geo.access_barrier(need.community, need.event_id), 3),
+        "no_vehicle": WEIGHTS["no_vehicle"] * ("no_vehicle" in need.health_flags),
+        "medication": WEIGHTS["medication"] * ("medication" in need.health_flags),
+    }
+    parts["priority"] = round(parts["urgency"] * parts["health"] * (
+        1 + parts["hard_to_reach"] + parts["no_vehicle"] + parts["medication"]), 3)
+    return parts
+
+
 def priority(need: Need) -> float:
     """How much serving this need matters, before looking at any offer."""
-    health = WEIGHTS["health_mult"] if is_health(need) else 1.0
-    barrier = geo.access_barrier(need.community, need.event_id)
-    flags = (WEIGHTS["no_vehicle"] * ("no_vehicle" in need.health_flags)
-             + WEIGHTS["medication"] * ("medication" in need.health_flags))
-    return WEIGHTS["urgency"][need.urgency] * health * (1 + barrier + flags)
+    return breakdown(need)["priority"]
 
 
 def fit(need: Need, offer: Offer) -> float:

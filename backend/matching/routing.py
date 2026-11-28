@@ -7,12 +7,18 @@ from backend.models import ESCALATE_FLAGS, Need, Offer, ReviewItem
 LOW_CONFIDENCE = 0.6
 
 
-def route(item: Union[Need, Offer]) -> Optional[ReviewItem]:
-    """Set the item's status and return a ReviewItem if a human must look at it.
+def is_unverified(item: Union[Need, Offer]) -> bool:
+    """The parser wasn't sure it read the post right. The item is still matched, but people
+    see an 'Unverified' tag, and the match only counts once the person who asked confirms."""
+    return item.parse_confidence < LOW_CONFIDENCE
 
-    Clinical needs go to formal services and are never matched to a neighbour.
-    Low-confidence parses go to the review queue. Offer has no review status, so a
-    low-confidence offer stays "open" and the hard rules keep it out of matching.
+
+def route(item: Union[Need, Offer]) -> Optional[ReviewItem]:
+    """Set the item's status and return a note to show with it, if any.
+
+    Clinical needs go to formal health services and are never matched to a neighbour.
+    Low-confidence parses stay in matching with an 'unverified' note: there is no
+    coordinator to hold them for.
     """
     if isinstance(item, Need):
         clinical = sorted(ESCALATE_FLAGS.intersection(item.health_flags))
@@ -20,19 +26,12 @@ def route(item: Union[Need, Offer]) -> Optional[ReviewItem]:
             item.status = "escalated"
             return ReviewItem(
                 id=f"rev_{item.id}", need_id=item.id, reason="clinical_escalation",
-                note=f"Route to formal health services ({', '.join(clinical)}).",
+                note=f"Needs medical services, not a volunteer ({', '.join(clinical)}).",
             )
-        if item.parse_confidence < LOW_CONFIDENCE:
-            item.status = "in_review"
-            return ReviewItem(
-                id=f"rev_{item.id}", need_id=item.id, reason="low_confidence",
-                note=f"Parser confidence {item.parse_confidence:.2f}; check the original post.",
-            )
-        return None
-
-    if item.parse_confidence < LOW_CONFIDENCE:
+    if is_unverified(item):
+        kind = "need_id" if isinstance(item, Need) else "offer_id"
         return ReviewItem(
-            id=f"rev_{item.id}", offer_id=item.id, reason="low_confidence",
-            note=f"Parser confidence {item.parse_confidence:.2f}; check the original post.",
+            id=f"rev_{item.id}", reason="low_confidence", **{kind: item.id},
+            note="Unverified: the post was hard to read automatically. Check details before acting.",
         )
     return None
