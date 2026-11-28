@@ -1,5 +1,370 @@
-"""HTTP routes for needs, offers, matching and coordinator views. OWNER: Person B."""
+"""HTTP routes for needs, offers, matching and the community board. OWNER: Person B.
 
-from fastapi import APIRouter
+There is no coordinator. Helpers accept or decline the matches suggested to them, the
+person who asked confirms, and anyone can flag a medical need or report spam.
+"""
+
+import functools
+import uuid
+from collections import defaultdict
+from typing import List, Literal, Optional
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from backend import geo
+from backend.ingest.feed import next_post
+from backend.ingest.parser import parse
+from backend.matching import matcher, store
+from backend.matching.routing import is_unverified
+from backend.matching.scoring import HIGH_BARRIER, breakdown, is_health
+from backend.models import DEMO_EVENT, AidType, HealthFlag, Match, Need, Offer, ReviewItem, Urgency
 
 router = APIRouter(tags=["match"])
+
+Mode = Literal["optimal", "greedy"]
+
+REPORT_LIMIT = 3  # spam reports before an item is hidden
+
+
+class NeedIn(BaseModel):
+    """What a person (or someone on their behalf) fills in. The server adds id and status."""
+
+    event_id: str = DEMO_EVENT
+    community: str
+    aid_type: AidType
+    urgency: Urgency
+    household_size: int = Field(1, ge=1)
+    needs_accessible: bool = False
+    health_flags: List[HealthFlag] = []
+    submitted_by_proxy: bool = False
+
+
+class OfferIn(BaseModel):
+    event_id: str = DEMO_EVENT
+    community: str
+    aid_types: List[AidType] = Field(..., min_length=1)
+    capacity: int = Field(1, ge=1)
+    accessible: bool = False
+
+
+def _locked(fn):
+    """Run the whole request while holding the store lock (see store.lock)."""
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        with store.lock:
+            return fn(*args, **kwargs)
+    return wrapper
+
+
+def _new_id(prefix: str) -> str:
+    return f"{prefix}_{uuid.uuid4().hex[:10]}"
+
+
+def _notes_for(item_id: str, event_id: str) -> List[ReviewItem]:
+    return [r for r in store.list_reviews(event_id) if item_id in (r.need_id, r.offer_id)]
+
+
+def _match_of(need_id: str, event_id: str) -> Optional[Match]:
+    return next((m for m in store.list_matches(event_id) if m.need_id == need_id), None)
+
+
+def _state(need: Need, match: Optional[Match]) -> str:
+    """One plain-language line for where this need stands."""
+    if need.status == "escalated":
+        return "Needs medical services, not a volunteer"
+    if match is None:
+        return "Waiting for a helper"
+    if match.status == "proposed":
+        return "Helper suggested, waiting for them to accept"
+    if not match.requester_confirmed:
+        return "Helper accepted, waiting for the person to confirm"
+    return "Helper accepted and confirmed"
+
+
+def _need_card(need: Need) -> dict:
+    """Everything a screen needs to show one need: why it ranks where it does, its match,
+    notes (medical, unverified, no offer yet) and the original post text if there is one."""
+    match = _match_of(need.id, need.event_id)
+    post = store.get_post(need.source_post_id)
+    return {
+        "need": need,
+        "priority": breakdown(need),
+        "unverified": is_unverified(need),
+        "state": _state(need, match),
+        "notes": [r.note for r in _notes_for(need.id, need.event_id)],
+        "post_text": post.text if post else None,
+        "match": None if match is None else {
+            **match.model_dump(), "offer_community": store.get_offer(match.offer_id).community},
+    }
+
+
+def _release_matches(event_id: str, need_id: Optional[str] = None, offer_id: Optional[str] = None):
+    """Remove every match of this need or offer and reopen whatever it held."""
+    for m in store.list_matches(event_id):
+        if m.need_id == need_id or m.offer_id == offer_id:
+            store.remove_match(m.id)
+            need, offer = store.get_need(m.need_id), store.get_offer(m.offer_id)
+            if need.status in ("matched", "claimed"):
+                need.status = "open"
+            if offer.status == "exhausted":
+                offer.status = "open"
+
+
+def _ingest_and_match(item):
+    store.ingest(item)
+    new = matcher.run(item.event_id)
+    return {"item": item, "notes": [r.note for r in _notes_for(item.id, item.event_id)],
+            "new_matches": new}
+
+
+def _get_need(need_id: str) -> Need:
+    need = store.get_need(need_id)
+    if need is None:
+        raise HTTPException(404, "need not found")
+    return need
+
+
+def _get_match(match_id: str) -> Match:
+    match = store.get_match(match_id)
+    if match is None:
+        raise HTTPException(404, "match not found (it may have been re-planned; refetch)")
+    return match
+
+
+# --- posting -------------------------------------------------------------------------
+
+@router.post("/needs")
+@_locked
+def create_need(body: NeedIn):
+    nid = _new_id("n")
+    return _ingest_and_match(Need(id=nid, household_id=nid, **body.model_dump()))
+
+
+@router.post("/offers")
+@_locked
+def create_offer(body: OfferIn):
+    return _ingest_and_match(Offer(id=_new_id("o"), **body.model_dump()))
+
+
+@router.post("/tick")
+@_locked
+def tick(event_id: str = DEMO_EVENT):
+    """Live demo: the next synthetic post arrives, is parsed, routed and matched."""
+    post = store.add_post(next_post(event_id))
+    items = parse(post)
+    for item in items:
+        store.ingest(item)
+    new_matches = matcher.run(event_id)  # before reading notes, so weak-fit notes are included
+    return {
+        "post": post.model_dump(exclude={"truth"}),  # the answer key never leaves the server
+        "items": items,
+        "notes": [r for i in items for r in _notes_for(i.id, event_id)],
+        "new_matches": new_matches,
+    }
+
+
+@router.post("/reset")
+@_locked
+def reset(event_id: str = DEMO_EVENT, seed: int = Query(0, ge=0)):
+    """Clear all data, then load `seed` synthetic posts and run optimal matching."""
+    store.reset()
+    store.seed(event_id, seed)
+    matches = matcher.run(event_id)
+    return {"needs": len(store.list_needs(event_id)), "offers": len(store.list_offers(event_id)),
+            "matches": len(matches)}
+
+
+# --- community board -------------------------------------------------------------------
+
+@router.get("/priority")
+@_locked
+def priority_board(event_id: str = DEMO_EVENT):
+    """Public ranked list of needs. Medical needs on top (they go to formal services), then
+    everyone still waiting or with a suggested helper by priority, then accepted ones.
+    Needs hidden as spam are left out."""
+    cards = [_need_card(n) for n in store.list_needs(event_id) if n.status != "hidden"]
+
+    def order(card):
+        need = card["need"]
+        group = 0 if need.status == "escalated" else 2 if need.status == "claimed" else 1
+        return group, -card["priority"]["priority"]
+
+    return sorted(cards, key=order)
+
+
+@router.get("/needs/{need_id}")
+@_locked
+def need_status(need_id: str):
+    """The 'I need help' view: where one need stands and who is helping."""
+    return _need_card(_get_need(need_id))
+
+
+@router.get("/suggestions")
+@_locked
+def suggestions(offer_id: str):
+    """The 'I can help' view: needs the matcher picked for this offer, best first."""
+    offer = store.get_offer(offer_id)
+    if offer is None:
+        raise HTTPException(404, "offer not found")
+    cards = []
+    for m in store.list_matches(offer.event_id):
+        if m.offer_id == offer_id:
+            card = _need_card(store.get_need(m.need_id))
+            card["reason"] = m.reason
+            cards.append(card)
+    cards.sort(key=lambda c: -c["priority"]["priority"])
+    return {"offer": offer, "remaining_capacity": store.remaining_capacity(offer_id),
+            "suggestions": cards}
+
+
+@router.post("/matches/{match_id}/accept")
+@_locked
+def accept_match(match_id: str):
+    """The helper says yes. An accepted match is never re-planned."""
+    match = _get_match(match_id)
+    match.status = "claimed"
+    store.get_need(match.need_id).status = "claimed"
+    return match
+
+
+@router.post("/matches/{match_id}/decline")
+@_locked
+def decline_match(match_id: str):
+    """The helper says no. This pair is never suggested again and the need is re-matched."""
+    match = _get_match(match_id)
+    need = store.get_need(match.need_id)
+    store.decline(match.need_id, match.offer_id)
+    _release_matches(need.event_id, need_id=need.id)
+    return {"need": need, "new_matches": matcher.run(need.event_id)}
+
+
+@router.post("/matches/{match_id}/confirm")
+@_locked
+def confirm_match(match_id: str):
+    """The person who asked confirms they still need it. That also verifies an unclear parse."""
+    match = _get_match(match_id)
+    match.requester_confirmed = True
+    need = store.get_need(match.need_id)
+    if is_unverified(need):
+        need.parse_confidence = 1.0
+        store.clear_item_notes(need.id, "low_confidence")
+    return match
+
+
+@router.post("/needs/{need_id}/escalate")
+@_locked
+def escalate_need(need_id: str):
+    """Anyone can flag a need as medical. It only ever moves toward formal services:
+    its match is released and the freed offer goes to someone else."""
+    need = _get_need(need_id)
+    _release_matches(need.event_id, need_id=need_id)
+    need.status = "escalated"
+    store.add_review(ReviewItem(id=f"rev_{need_id}", need_id=need_id, reason="clinical_escalation",
+                                note="Flagged by the community as needing medical services."))
+    matcher.run(need.event_id)
+    return need
+
+
+@router.post("/needs/{need_id}/report")
+@_locked
+def report_need(need_id: str):
+    """Spam report. After REPORT_LIMIT reports the need is hidden and anything it held is freed."""
+    need = _get_need(need_id)
+    count = store.report(need_id)
+    if count >= REPORT_LIMIT and need.status != "hidden":
+        _release_matches(need.event_id, need_id=need_id)
+        need.status = "hidden"
+        matcher.run(need.event_id)
+    return {"reports": count, "hidden": need.status == "hidden"}
+
+
+@router.post("/offers/{offer_id}/report")
+@_locked
+def report_offer(offer_id: str):
+    """Spam report. After REPORT_LIMIT reports the offer is withdrawn and its needs re-matched."""
+    offer = store.get_offer(offer_id)
+    if offer is None:
+        raise HTTPException(404, "offer not found")
+    count = store.report(offer_id)
+    if count >= REPORT_LIMIT and offer.status != "withdrawn":
+        _release_matches(offer.event_id, offer_id=offer_id)
+        offer.status = "withdrawn"
+        matcher.run(offer.event_id)
+    return {"reports": count, "hidden": offer.status == "withdrawn"}
+
+
+# --- lists and overview ----------------------------------------------------------------
+
+@router.get("/needs")
+@_locked
+def list_needs(event_id: str = DEMO_EVENT, status: Optional[str] = None) -> List[Need]:
+    return store.list_needs(event_id, status)
+
+
+@router.get("/offers")
+@_locked
+def list_offers(event_id: str = DEMO_EVENT, status: Optional[str] = None) -> List[Offer]:
+    return store.list_offers(event_id, status)
+
+
+@router.get("/matches")
+@_locked
+def list_matches(event_id: str = DEMO_EVENT):
+    """Matches with both communities attached, so the map can draw a line per match."""
+    out = []
+    for m in store.list_matches(event_id):
+        need, offer = store.get_need(m.need_id), store.get_offer(m.offer_id)
+        out.append({**m.model_dump(), "aid_type": need.aid_type,
+                    "need_community": need.community, "offer_community": offer.community})
+    return out
+
+
+@router.post("/match/run")
+@_locked
+def run_matching(event_id: str = DEMO_EVENT, mode: Mode = "optimal"):
+    return matcher.run(event_id, mode)
+
+
+@router.get("/match/compare")
+@_locked
+def compare_matching(event_id: str = DEMO_EVENT):
+    return matcher.compare(event_id)
+
+
+@router.get("/gaps")
+@_locked
+def gaps(event_id: str = DEMO_EVENT):
+    """Needs still waiting, by community and aid type. Medical needs are counted
+    separately because they belong to formal services, not mutual aid."""
+    cells = defaultdict(lambda: {"needs": 0, "people": 0})
+    for need in store.list_needs(event_id, "open"):
+        cell = cells[(need.community, need.aid_type)]
+        cell["needs"] += 1
+        cell["people"] += need.household_size
+    rows = [{"community": c, "aid_type": a, **v} for (c, a), v in cells.items()]
+    rows.sort(key=lambda r: -r["people"])
+    return {"gaps": rows, "escalated_to_formal_services": len(store.list_needs(event_id, "escalated"))}
+
+
+@router.get("/equity")
+@_locked
+def equity(event_id: str = DEMO_EVENT):
+    """Share of needs served, by how hard the community is to reach and by health vs other.
+    Medical needs and spam are left out of the shares."""
+    def bucket(need: Need) -> str:
+        b = geo.access_barrier(need.community, event_id)
+        return "high" if b >= HIGH_BARRIER else "low" if b < 0.3 else "mid"
+
+    groups = defaultdict(lambda: {"served": 0, "total": 0})
+    for n in store.list_needs(event_id):
+        if n.status in ("escalated", "hidden"):
+            continue
+        served = n.status in ("matched", "claimed")
+        for key in (f"barrier_{bucket(n)}", "health" if is_health(n) else "non_health"):
+            groups[key]["total"] += 1
+            groups[key]["served"] += served
+    return {
+        "groups": {k: {**v, "share": round(v["served"] / v["total"], 3)} for k, v in groups.items()},
+        "escalated_to_formal_services": len(store.list_needs(event_id, "escalated")),
+    }

@@ -1,5 +1,12 @@
 # Backend plan (2 people)
 
+> **Update (Nov 28, afternoon):** the team chose a community-based design with **no
+> coordinator**. Person B's `/queue`, `/reviews/{id}/approve` and `/matches/{id}/claim` were
+> replaced by `/priority`, `/suggestions`, accept / decline / confirm and spam reports, and
+> low-confidence posts are matched with an "Unverified" tag instead of being held. The current
+> API is in `docs/frontend_api.md`; this plan is kept as the original split of work. Person A:
+> quiet-community text should say "Contact local emergency services", not "a coordinator".
+
 Read this whole file before writing code. If you are an AI agent: you are working for
 **either Person A or Person B**. Ask the human which one if it is not stated. Work only on
 that person's tasks and files.

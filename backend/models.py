@@ -86,7 +86,8 @@ class Need(BaseModel):
     submitted_by_proxy: bool = False  # someone posting for a person who is offline
     source_post_id: Optional[str] = None
     parse_confidence: float = Field(1.0, ge=0.0, le=1.0)
-    status: Literal["open", "matched", "claimed", "escalated", "in_review"] = "open"
+    # hidden = removed after repeated community spam reports.
+    status: Literal["open", "matched", "claimed", "escalated", "in_review", "hidden"] = "open"
     created_at: datetime = Field(default_factory=_now)
     synthetic: Literal[True] = True
 
@@ -126,7 +127,8 @@ class Match(BaseModel):
     score: float
     reason: str  # one sentence a coordinator can read
     mode: Literal["optimal", "greedy"]
-    status: Literal["proposed", "claimed"] = "proposed"
+    status: Literal["proposed", "claimed"] = "proposed"  # claimed = the helper accepted
+    requester_confirmed: bool = False  # the person who asked said they still need it
     created_at: datetime = Field(default_factory=_now)
 
 
