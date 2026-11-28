@@ -36,8 +36,9 @@ automatically**, so help goes to whoever needs it most, not whoever posted first
    names or phone numbers.
 3. Medical needs (status `escalated`) say **"Needs medical services, not a volunteer"**, and
    point to local emergency or health services. Never show an accept button on them.
-4. Quiet communities say **"No reports, may need checking. Contact local emergency services.
-   Do not travel into the fire zone."** Never "no need here".
+4. Offline communities (from the telecom outage report) say **"People here cannot post or
+   receive messages. Reach them through local emergency services or radio. Do not travel into
+   the fire zone."**
 5. Unverified items (`unverified: true`) show an **"Unverified"** tag, the original
    `post_text` when there is one, and "Check details before acting."
 6. Status is never shown by colour alone. Pair colour with text or an icon.
@@ -341,6 +342,44 @@ Anyone can flag "this needs medical services". It only ever moves toward safety:
 is released and the freed offer goes to someone else. Returns the Need with
 `"status": "escalated"`. Ask "Is this a medical need (oxygen, dialysis, stretcher)?" first.
 
+#### `POST /needs/{need_id}/help`
+"I'll help" straight from the board, without posting an offer. Body `{"helper": "Priya"}`
+(1–40 characters, shown in the help log). Any suggested match is released so its offer goes to
+someone else. Returns the Need card with `"state": "Priya is helping"`. 409 if someone is
+already helping, or the need is medical, hidden or resolved.
+
+#### `POST /needs/{need_id}/resolve`
+The help happened. Body `{"helper": "Priya"}` (who pressed it). The need leaves `/priority`
+and is added to the help log. Returns the log entry:
+```json
+{"event_id": "sk_2025_north", "need_id": "post_sk_2025_north_034_n1", "aid_type": "chronic_care_medication",
+ "community": "Buffalo Narrows", "household_size": 4, "helper": "Priya",
+ "how": "helped directly from the board", "resolved_by": "Priya",
+ "resolved_at": "2026-11-28T19:59:12.000000+00:00", "source_post_id": "post_sk_2025_north_034"}
+```
+`helper` is whoever said "I'll help" or accepted the match; if a match was accepted without a
+name it reads "Helper from Saskatoon". `how` is "accepted a suggested match" or "helped
+directly from the board". 409 for medical, hidden or already resolved needs.
+`POST /matches/{id}/accept` also takes an optional `{"helper": "..."}` body.
+
+#### `GET /log`
+Completed requests, newest first (the entries above). The board shows them in the Help log drawer.
+
+#### `GET /posts/{post_id}`
+The original post (`id, event_id, channel, text, created_at, synthetic`). Every Need card has
+`need.source_post_id`; the board links it as "View original post" to `post.html?id=...`.
+404 once the demo is reset.
+
+#### `GET /events/{event_id}/outages`
+Communities with no phone or internet service, from the telecom outage report. **Sample data**
+(`backend/outage_sample.json`). The board uses this, not `/quiet-communities`, for its Offline
+areas tab and map rings.
+```json
+{"event_id": "sk_2025_north", "source": "SAMPLE DATA for the demo. ...",
+ "communities": [{"community": "Stanley Mission", "service": "No cell or internet service",
+   "since": "2025-06-01T17:45:00Z", "distance_band": "0-25km", "access_barrier": 0.607, "needs_received": 1}]}
+```
+
 #### `POST /needs/{need_id}/report` and `POST /offers/{offer_id}/report`
 Spam report. After 3 reports the item is hidden (need → `hidden`, offer → `withdrawn`) and
 whatever it held is re-matched.
@@ -395,9 +434,9 @@ Plain lists for the map and counts. `POST /match/run` exists for debugging only.
 ## 6. Live behaviour
 
 - **Live toggle**: when on, `POST /tick` every 4–6 s; prepend each response to the feed.
-- **After any POST**: refetch `/priority`, `/matches`, `/gaps`, `/equity`, and the open
-  "I can help" / "I need help" view. Refresh `/match/compare` at most every 15 s.
-- **Matches move until accepted.** Animate lines in and out; don't diff by id.
+- **After any POST**: refetch `/priority`, `/needs`, `/offers`, `/events/{id}/outages`, `/log`
+  and the open "I can help" / "I need help" view.
+- **Matches move until accepted**, so refetch rather than keeping a local list.
 - The backend handles one request at a time (shared lock); bursts just queue.
 
 ### Summary cards (client-side)
@@ -447,7 +486,8 @@ Plain lists for the map and counts. `POST /match/run` exists for debugging only.
 - **Priority board**: `GET /priority` as compact cards: aid-type tag, community, `state`,
   priority chips with **remote / hard-to-reach** highlighted, "Unverified" tag. Read-only
   here; acting happens in the personal screens. A small "Report" link per card.
-- **Coordinated vs first come**: `GET /match/compare`. Our main result. Keep it visible.
+- **Coordinated vs first come** (`GET /match/compare`) was removed from the board by the
+  team; the endpoint still works for the pitch numbers.
 - **Waiting by type**: `GET /gaps` summed by `aid_type`, horizontal bars; health types in
   the warm colour.
 
@@ -543,6 +583,23 @@ Map layers:
 Sorted by `access_barrier` (most remote first); 11 communities on the 20-post demo. The `note`
 still mentions a coordinator, which we no longer have: show the rule 4 wording from section 2
 instead.
+
+### `GET /events/{event_id}/population` (Person B, sample data)
+Rough residents per evacuated community, projected from earlier counts. **The counts are
+made-up sample data, not real census figures**: always label them "sample estimate".
+```json
+{"event_id": "sk_2025_north", "year": 2025, "range": 0.15, "source": "SAMPLE DATA for the demo. ...",
+ "communities": [
+   {"community": "Stanley Mission", "counts": {"2011": 1500, "2016": 1550, "2021": 1600},
+    "seasonal": false, "estimate": 1650, "low": 1400, "high": 1900, "note": null},
+   {"community": "Lac La Ronge Indian Band", "counts": null, "seasonal": false,
+    "estimate": null, "low": null, "high": null, "note": "Reserves incompletely counted in this sample, so no estimate."}]}
+```
+- `estimate` carries the 2016→2021 trend forward to the event year, rounded; `low`/`high` are ±15%.
+- `estimate: null` means unknown: show "estimate unavailable", never 0.
+- `seasonal: true` (lake and cabin areas) comes with a note that summer numbers may be much higher.
+- The board joins it to the quiet communities by name: residents per quiet community, posts per
+  1,000 residents, total residents in quiet communities, and the list ordered by people at stake.
 
 ### `GET /insights/summary?event_id=` and `GET /insights/coverage`
 Real-data aggregates only, for the Context screen.

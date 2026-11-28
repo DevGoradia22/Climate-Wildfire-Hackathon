@@ -86,8 +86,9 @@ class Need(BaseModel):
     submitted_by_proxy: bool = False  # someone posting for a person who is offline
     source_post_id: Optional[str] = None
     parse_confidence: float = Field(1.0, ge=0.0, le=1.0)
+    # claimed = a helper said "I'll help" or accepted a match; resolved = the help happened;
     # hidden = removed after repeated community spam reports.
-    status: Literal["open", "matched", "claimed", "escalated", "in_review", "hidden"] = "open"
+    status: Literal["open", "matched", "claimed", "escalated", "in_review", "hidden", "resolved"] = "open"
     created_at: datetime = Field(default_factory=_now)
     synthetic: Literal[True] = True
 

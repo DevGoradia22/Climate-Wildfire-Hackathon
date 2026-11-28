@@ -1,0 +1,14 @@
+{
+  "source": "SAMPLE DATA for the demo. Made-up outage report in the shape a telecom provider could share, not real network data.",
+  "events": {
+    "sk_2025_north": [
+      {"community": "Sucker River", "service": "No cell or internet service", "since": "2025-06-01T09:40:00Z"},
+      {"community": "Brabant Lake", "service": "No cell or internet service", "since": "2025-06-01T10:15:00Z"},
+      {"community": "Weyakwin", "service": "No cell or internet service", "since": "2025-06-01T11:05:00Z"},
+      {"community": "Timber Bay", "service": "No cell or internet service", "since": "2025-06-01T11:30:00Z"},
+      {"community": "Whelan Bay", "service": "No cell or internet service", "since": "2025-06-01T12:20:00Z"},
+      {"community": "Stanley Mission", "service": "No cell or internet service", "since": "2025-06-01T17:45:00Z"},
+      {"community": "East Trout Lake", "service": "No cell or internet service", "since": "2025-06-01T18:10:00Z"}
+    ]
+  }
+}

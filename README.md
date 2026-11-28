@@ -56,8 +56,8 @@ uvicorn backend.app:app --reload
 ```
 
 Then open:
-- **http://127.0.0.1:8000/board/**: the dashboard. On an empty board, press **Load 60 demo
-  posts**, then turn on the live feed. More in [ember-relief-hub/README.md](ember-relief-hub/README.md).
+- **http://127.0.0.1:8000/board/**: the dashboard. It opens with 60 demo posts already loaded;
+  turn on the live feed to see more arrive. More in [ember-relief-hub/README.md](ember-relief-hub/README.md).
 - http://127.0.0.1:8000/docs: every API endpoint.
 
 ## Documentation

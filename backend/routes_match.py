@@ -7,12 +7,13 @@ person who asked confirms, and anyone can flag a medical need or report spam.
 import functools
 import uuid
 from collections import defaultdict
+from datetime import datetime, timezone
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from backend import geo
+from backend import geo, outages, population
 from backend.ingest.feed import next_post, reset_feed
 from backend.ingest.parser import parse
 from backend.matching import matcher, store
@@ -25,6 +26,7 @@ router = APIRouter(tags=["match"])
 Mode = Literal["optimal", "greedy"]
 
 REPORT_LIMIT = 3  # spam reports before an item is hidden
+DEMO_POSTS = 60  # loaded at startup and by "Reset demo"; the feed has 80, so 20 more arrive live
 
 
 class NeedIn(BaseModel):
@@ -38,6 +40,12 @@ class NeedIn(BaseModel):
     needs_accessible: bool = False
     health_flags: List[HealthFlag] = []
     submitted_by_proxy: bool = False
+
+
+class HelperIn(BaseModel):
+    """Who is helping, as they want it shown in the help log (a first name or initials)."""
+
+    helper: str = Field("A helper", min_length=1, max_length=40)
 
 
 class OfferIn(BaseModel):
@@ -73,8 +81,11 @@ def _state(need: Need, match: Optional[Match]) -> str:
     """One plain-language line for where this need stands."""
     if need.status == "escalated":
         return "Needs medical services, not a volunteer"
+    if need.status == "resolved":
+        return "Resolved"
     if match is None:
-        return "Waiting for a helper"
+        helper = store.get_helper(need.id)
+        return f"{helper} is helping" if need.status == "claimed" and helper else "Waiting for a helper"
     if match.status == "proposed":
         return "Helper suggested, waiting for them to accept"
     if not match.requester_confirmed:
@@ -92,6 +103,7 @@ def _need_card(need: Need) -> dict:
         "priority": breakdown(need),
         "unverified": is_unverified(need),
         "state": _state(need, match),
+        "helper": store.get_helper(need.id),
         "notes": [r.note for r in _notes_for(need.id, need.event_id)],
         "post_text": post.text if post else None,
         "match": None if match is None else {
@@ -107,6 +119,7 @@ def _release_matches(event_id: str, need_id: Optional[str] = None, offer_id: Opt
             need, offer = store.get_need(m.need_id), store.get_offer(m.offer_id)
             if need.status in ("matched", "claimed"):
                 need.status = "open"
+                store.set_helper(need.id, None)
             if offer.status == "exhausted":
                 offer.status = "open"
 
@@ -181,9 +194,9 @@ def reset(event_id: str = DEMO_EVENT, seed: int = Query(0, ge=0)):
 @_locked
 def priority_board(event_id: str = DEMO_EVENT):
     """Public ranked list of needs. Medical needs on top (they go to formal services), then
-    everyone still waiting or with a suggested helper by priority, then accepted ones.
-    Needs hidden as spam are left out."""
-    cards = [_need_card(n) for n in store.list_needs(event_id) if n.status != "hidden"]
+    everyone still waiting or with a suggested helper by priority, then ones someone is
+    helping. Resolved needs (see /log) and needs hidden as spam are left out."""
+    cards = [_need_card(n) for n in store.list_needs(event_id) if n.status not in ("hidden", "resolved")]
 
     def order(card):
         need = card["need"]
@@ -220,12 +233,80 @@ def suggestions(offer_id: str):
 
 @router.post("/matches/{match_id}/accept")
 @_locked
-def accept_match(match_id: str):
+def accept_match(match_id: str, body: Optional[HelperIn] = None):
     """The helper says yes. An accepted match is never re-planned."""
     match = _get_match(match_id)
     match.status = "claimed"
     store.get_need(match.need_id).status = "claimed"
+    store.set_helper(match.need_id, body.helper if body else None)
     return match
+
+
+@router.post("/needs/{need_id}/help")
+@_locked
+def help_need(need_id: str, body: HelperIn):
+    """Someone says "I'll help" straight from the board, without posting an offer. Any
+    suggested (not yet accepted) match is released so its offer can go to someone else."""
+    need = _get_need(need_id)
+    if need.status in ("escalated", "hidden", "resolved"):
+        raise HTTPException(409, f"this need can't take a helper (it is {need.status})")
+    if need.status == "claimed":
+        raise HTTPException(409, f"{store.get_helper(need_id) or 'someone'} is already helping")
+    _release_matches(need.event_id, need_id=need_id)
+    need.status = "claimed"
+    store.set_helper(need_id, body.helper)
+    matcher.run(need.event_id)
+    return _need_card(need)
+
+
+@router.post("/needs/{need_id}/resolve")
+@_locked
+def resolve_need(need_id: str, body: HelperIn):
+    """The help happened. The need leaves the board and goes into the help log."""
+    need = _get_need(need_id)
+    if need.status in ("escalated", "hidden", "resolved"):
+        raise HTTPException(409, f"this need can't be resolved here (it is {need.status})")
+    match = _match_of(need_id, need.event_id)
+    accepted = match is not None and match.status == "claimed"
+    if match is not None and not accepted:
+        _release_matches(need.event_id, need_id=need_id)  # a suggestion nobody acted on
+    helper = store.get_helper(need_id) or body.helper
+    if accepted and not store.get_helper(need_id):
+        helper = f"Helper from {store.get_offer(match.offer_id).community}"
+    need.status = "resolved"
+    entry = store.add_log({
+        "event_id": need.event_id, "need_id": need.id, "aid_type": need.aid_type,
+        "community": need.community, "household_size": need.household_size, "helper": helper,
+        "how": "accepted a suggested match" if accepted else "helped directly from the board",
+        "resolved_by": body.helper, "resolved_at": datetime.now(timezone.utc).isoformat(),
+        "source_post_id": need.source_post_id,
+    })
+    matcher.run(need.event_id)
+    return entry
+
+
+@router.get("/log")
+@_locked
+def help_log(event_id: str = DEMO_EVENT):
+    """Completed requests, newest first."""
+    return store.list_log(event_id)
+
+
+@router.get("/posts/{post_id}")
+@_locked
+def get_post(post_id: str):
+    """The original post a need or offer came from (synthetic in the demo)."""
+    post = store.get_post(post_id)
+    if post is None:
+        raise HTTPException(404, "post not found")
+    return post.model_dump(exclude={"truth"})
+
+
+@router.get("/events/{event_id}/outages")
+@_locked
+def outage_report(event_id: str):
+    """Communities with no phone or internet service, from the (sample) telecom outage report."""
+    return outages.outages(event_id, store.need_counts(event_id))
 
 
 @router.post("/matches/{match_id}/decline")
@@ -260,6 +341,7 @@ def escalate_need(need_id: str):
     need = _get_need(need_id)
     _release_matches(need.event_id, need_id=need_id)
     need.status = "escalated"
+    store.set_helper(need_id, None)
     store.add_review(ReviewItem(id=f"rev_{need_id}", need_id=need_id, reason="clinical_escalation",
                                 note="Flagged by the community as needing medical services."))
     matcher.run(need.event_id)
@@ -332,6 +414,13 @@ def compare_matching(event_id: str = DEMO_EVENT):
     return matcher.compare(event_id)
 
 
+@router.get("/events/{event_id}/population")
+def population_estimates(event_id: str):
+    """Rough residents per community (sample data), for ranking quiet communities by people
+    at stake. No lock needed: it reads a fixed file, not the store."""
+    return population.estimates(event_id)
+
+
 @router.get("/gaps")
 @_locked
 def gaps(event_id: str = DEMO_EVENT):
@@ -360,7 +449,7 @@ def equity(event_id: str = DEMO_EVENT):
     for n in store.list_needs(event_id):
         if n.status in ("escalated", "hidden"):
             continue
-        served = n.status in ("matched", "claimed")
+        served = n.status in ("matched", "claimed", "resolved")
         for key in (f"barrier_{bucket(n)}", "health" if is_health(n) else "non_health"):
             groups[key]["total"] += 1
             groups[key]["served"] += served

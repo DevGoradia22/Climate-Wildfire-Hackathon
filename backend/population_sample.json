@@ -1,0 +1,25 @@
+{
+  "source": "SAMPLE DATA for the demo. Made-up counts in the shape of census data, not real Statistics Canada figures. Replace with 2011/2016/2021 census counts before using these numbers anywhere.",
+  "events": {
+    "sk_2025_north": {
+      "year": 2025,
+      "communities": {
+        "Creighton": {"counts": {"2011": 1400, "2016": 1320, "2021": 1260}},
+        "Denare Beach": {"counts": {"2011": 820, "2016": 785, "2021": 760}},
+        "La Ronge": {"counts": {"2011": 2600, "2016": 2700, "2021": 2750}},
+        "Air Ronge": {"counts": {"2011": 1050, "2016": 1080, "2021": 1100}},
+        "Lac La Ronge Indian Band": {"counts": null, "note": "Reserves incompletely counted in this sample, so no estimate."},
+        "Pelican Narrows": {"counts": {"2011": 1900, "2016": 2000, "2021": 2100}},
+        "East Trout Lake": {"counts": {"2011": 90, "2016": 85, "2021": 80}, "seasonal": true},
+        "Whelan Bay": {"counts": {"2011": 40, "2016": 45, "2021": 50}, "seasonal": true},
+        "Cumberland House": {"counts": {"2011": 680, "2016": 700, "2021": 720}},
+        "Buffalo Narrows": {"counts": {"2011": 1150, "2016": 1120, "2021": 1100}},
+        "Weyakwin": {"counts": {"2011": 150, "2016": 140, "2021": 130}},
+        "Timber Bay": {"counts": {"2011": 110, "2016": 100, "2021": 95}},
+        "Sucker River": {"counts": {"2011": 140, "2016": 145, "2021": 150}},
+        "Stanley Mission": {"counts": {"2011": 1500, "2016": 1550, "2021": 1600}},
+        "Brabant Lake": {"counts": {"2011": 75, "2016": 80, "2021": 80}}
+      }
+    }
+  }
+}

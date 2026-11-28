@@ -197,6 +197,11 @@ Evacuated communities inside or within 25 km of the fire that have 0 or 1 needs.
 doesn't mean no need; often it means no connectivity. The suggested action is to contact
 local emergency services, never to travel into the fire zone.
 
+Each quiet community also gets a rough resident count (`backend/population.py`): earlier
+counts with their trend carried forward to the fire year, ±15%. The counts are **sample data, not
+real census figures**, until real 2011/2016/2021 census numbers are dropped into
+`backend/population_sample.json`. The board uses them to order quiet communities by people at stake.
+
 ### Remote areas
 Remoteness is one of our two differentiators. It enters matching through `hard_to_reach`
 (Person A's access barrier: distance to the nearest host town plus closeness to the fire),

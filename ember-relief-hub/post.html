@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Original post · Ember Relief Hub</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light;--page:#f6f7ef;--page-ink:#1b222c;--page-mute:#56606b;--panel:#fff;--ink:#1b222c;--mute:#56606b;--line:#e4e0d6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--page-ink);font:16px/1.55 "Public Sans",system-ui,sans-serif;padding:24px 16px}
+main{max-width:640px;margin:0 auto}
+a{color:#05668D}
+.card{background:var(--panel);color:var(--ink);border-top:3px solid #00A896;padding:18px 20px;margin-top:14px}
+.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--mute)}
+.ch{font-size:12px;font-weight:600;padding:1px 8px;border-radius:6px;background:#3c444b;color:#fff}
+.text{font-size:19px;margin:12px 0 0}
+.note{font-size:14px;color:var(--page-mute);margin-top:14px}
+h1{font:700 22px/1.2 "Public Sans",sans-serif;margin:0}
+</style>
+</head>
+<body>
+<main>
+  <a href="index.html">← Back to the board</a>
+  <div class="card" id="post"><p class="meta">Loading…</p></div>
+  <p class="note">This is a synthetic post made for the demo. In a live system this link opens the original
+    post on the platform it came from (a Reddit thread, YouTube comment, SMS log or intake form).</p>
+</main>
+<script>
+{
+  const q = new URLSearchParams(location.search);
+  const API = q.get('api') || (location.pathname.startsWith('/board') ? '' : 'http://127.0.0.1:8000');
+  const CHANNEL = { reddit: 'Reddit', youtube_comment: 'YouTube comment', sms: 'SMS', phone_transcript: 'Phone call', intake_form: 'Intake form' };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const box = document.getElementById('post');
+  fetch(`${API}/posts/${encodeURIComponent(q.get('id') || '')}`)
+    .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(p => {
+      box.innerHTML = `<h1>Original post</h1>
+        <p class="meta"><span class="ch">${esc(CHANNEL[p.channel] || p.channel)}</span>
+          <span>${new Date(p.created_at).toLocaleString()}</span><span>Synthetic data</span></p>
+        <p class="text">“${esc(p.text)}”</p>`;
+    })
+    .catch(s => { box.innerHTML = `<p class="meta">${s === 404 ? 'This post is no longer on the board (the demo may have been reset).' : 'Could not reach the backend.'}</p>`; });
+}
+</script>
+</body>
+</html>

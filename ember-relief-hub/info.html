@@ -4,153 +4,127 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>Contacts, resources and project notes · Ember Relief Hub</title>
+<title>Contacts and resources · Ember Relief Hub</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap">
 <style>
-/* VOICE: calm reference sheet, the kind printed and taped up at a reception centre
-   IDEA: a laminated contact card + a short project brief behind it
-   PICTURE: the contact cards themselves, big numbers first
-   COLOUR and TYPE: navy page like the board, white cards, coral for emergencies, calm blue for links; Inter Tight + Inter
-   LAYOUT: navy header, section links, contact grid, then resources, project brief and research notes */
-:root{color-scheme:light;--page:#0f2742;--page-ink:#e8eff7;--page-mute:#b4c4d6;--line-d:#3a5578;
-  --panel:#fff;--bg:#f4f7fb;--ink:#1f2d3d;--mute:#5d6d7e;--line:#dbe4ee;
-  --ember:#d9654f;--ember-ink:#a84634;--ember-soft:#fcebe6;--offer:#3b7dd8;--offer-ink:#245b9f;--offer-soft:#e5effb;--dead:#8467c4;--dead-soft:#f1ecfa}
+:root{color-scheme:light;
+  --paper:#f6f7ef;--surface:#fff;--ink:#1b2530;--ink-2:#55626c;--rule:#e1e5dc;
+  --band:#05668D;--band-ink:#fff;--band-2:#cfe3ec;--band-rule:#3a86a6;
+  --red:#bf443f;--need:#02C39A;--link:#05668D;--font:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:72px}
-body{margin:0;background:var(--page);color:var(--page-ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3,.num{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:600}
-a{color:var(--offer-ink)}
-a:focus-visible,button:focus-visible{outline:3px solid #7fb2f2;outline-offset:2px}
-.wrap{max-width:1160px;margin:0 auto;padding:0 max(4vw,16px)}
-header{border-bottom:1px solid var(--line-d);padding:18px 0 14px}
-.hrow{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
-h1{font-size:clamp(26px,3.4vw,38px);line-height:1.1;margin:0;text-wrap:balance}
-.back{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line-d);color:#fff;text-decoration:none;font-weight:600}
-.back:hover{background:#1b3a5e}
-nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:12px 0 2px}
-nav.scroll a{flex:none;color:var(--page-ink);text-decoration:none;padding:8px 12px;border-radius:999px;border:1px solid var(--line-d);font-size:14px;min-height:40px;display:inline-flex;align-items:center}
-nav.scroll a:hover{background:#1b3a5e}
-@media(min-width:900px){header{position:sticky;top:0;z-index:5;background:var(--page)}}
-section{padding:28px 0 8px}
-h2{font-size:26px;line-height:1.15;margin:0 0 4px;color:#fff}
-.lede{margin:0 0 16px;color:var(--page-mute);max-width:70ch}
-.sos{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;background:var(--ember);color:#fff;border-radius:12px;padding:14px 18px;margin-top:20px}
-.sos .num{font-size:40px;line-height:1}
-.sos a{color:#fff;text-decoration:none}
-.sos p{margin:0;font-size:17px;max-width:60ch}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px;align-items:start}
-.card{background:var(--panel);color:var(--ink);border-radius:12px;padding:14px 16px}
-.card h3{margin:0 0 8px;font-size:18px}
-.card ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-.card li{display:grid;grid-template-columns:minmax(0,1fr);gap:1px;padding-top:10px;border-top:1px solid var(--line)}
-.card li:first-child{border-top:0;padding-top:0}
-.card .who{font-weight:600}
-.card .tel{font:600 20px/1.2 "Inter Tight",sans-serif;color:var(--offer-ink);text-decoration:none;white-space:nowrap}
-.card .tel:hover{text-decoration:underline}
-.card small{color:var(--mute);font-size:14px}
-.card.urgent{border-top:5px solid var(--ember)}.card.blue{border-top:5px solid var(--offer)}.card.violet{border-top:5px solid var(--dead)}
-.links li a{font-weight:600}
-.note{font-size:14px;color:var(--page-mute);margin:12px 0 0}
-.brief{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
-@media(max-width:800px){.brief{grid-template-columns:minmax(0,1fr)}}
-.card p{margin:0 0 8px}
-.card ol,.card ul.bul{margin:0;padding-left:20px;display:block}
-.card ol li,.card ul.bul li{display:list-item;border:0;padding:0;margin:0 0 6px}
-.quote{font-family:"Inter Tight",sans-serif;font-size:22px;line-height:1.3;margin:0 0 8px;color:var(--ink)}
-table{width:100%;border-collapse:collapse;font-size:15px}
-th,td{text-align:left;padding:8px 6px;border-top:1px solid var(--line);vertical-align:top}
-th{font-size:13px;color:var(--mute);font-weight:600;border-top:0}
-.ok{color:var(--offer-ink);font-weight:600;white-space:nowrap}.plan{color:var(--mute);white-space:nowrap}
-.bars{display:grid;gap:6px}
-.bar{display:grid;grid-template-columns:10.5em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:14px}
-.bar i{display:block;height:14px;border-radius:4px;background:var(--offer)}
-.bar.hl i{background:var(--ember)}
-.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
-.cite{background:var(--bg);border-radius:8px;padding:10px 12px;font-size:14px}
-footer{padding:28px 0 40px;color:var(--page-mute);font-size:14px}
-@media(max-width:600px){.bar{grid-template-columns:8.5em minmax(0,1fr) 2.5em;font-size:13px}table{font-size:14px}}
+html{scroll-padding-top:110px}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 var(--font)}
+h1,h2,h3{margin:0;font-weight:700;line-height:1.2}
+p{margin:0}
+a{color:var(--link)}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.wrap{max-width:980px;margin:0 auto;padding:0 max(4vw,18px)}
+header{background:var(--band);color:var(--band-ink);border-bottom:3px solid var(--need)}
+@media(min-width:900px){header{position:sticky;top:0;z-index:5}}
+.hrow{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px 0 8px}
+h1{font-size:clamp(22px,2.6vw,28px)}
+.back{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:6px;border:1px solid var(--band-rule);color:var(--band-ink);text-decoration:none;font-weight:600;font-size:14px}
+nav{display:flex;gap:22px;overflow-x:auto;padding:4px 0 12px}
+nav a{flex:none;color:var(--band-2);text-decoration:none;font-size:14px;font-weight:600}
+.sos{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;padding:22px 0 18px;border-bottom:1px solid var(--rule)}
+.sos a{color:var(--red);text-decoration:none;font-size:34px;font-weight:700;line-height:1}
+.sos p{font-size:17px;max-width:60ch}
+.note{color:var(--ink-2);font-size:14px;padding:12px 0 0}
+section{padding:26px 0 6px}
+section>h2{font-size:22px;padding-bottom:6px;border-bottom:2px solid var(--ink)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 40px;align-items:start}
+.card{padding:0}
+.card h3{font-size:12px;color:var(--ink-2);text-transform:uppercase;letter-spacing:.06em;margin:16px 0 2px}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;gap:1px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.who{font-weight:600}
+.tel{font-size:19px;font-weight:700;color:var(--ink);text-decoration:none;white-space:nowrap;justify-self:start}
+small{color:var(--ink-2);font-size:14px}
+.links a{font-weight:600}
+footer{padding:26px 0 40px;color:var(--ink-2);font-size:14px}
 </style>
 </head>
 <body>
 <header>
   <div class="wrap">
     <div class="hrow">
-      <h1>Contacts, resources and project notes</h1>
+      <h1>Contacts and resources</h1>
       <a class="back" href="index.html">← Back to the board</a>
     </div>
-    <nav class="scroll" aria-label="Sections">
-      <a href="#contacts">Emergency contacts</a><a href="#resources">Resources</a><a href="#about">About the project</a><a href="#research">Research and data</a><a href="#privacy">Limits and privacy</a>
+    <nav aria-label="Sections">
+      <a href="#sk">Saskatchewan</a><a href="#ab">Alberta</a><a href="#bc">British Columbia</a><a href="#ca">Across Canada</a>
     </nav>
   </div>
 </header>
 
-<main class="wrap">
+<main class="wrap" id="contacts">
   <div class="sos" role="note">
-    <a class="num" href="tel:911">911</a>
+    <a href="tel:911">911</a>
     <p><b>In immediate danger, call 911.</b> This board connects community help. It does not replace emergency services.</p>
   </div>
+  <p class="note">Numbers checked against official pages on 28 Nov 2026. During an active event, confirm on your provincial emergency page.</p>
 
-  <section id="contacts">
-    <h2>Emergency contacts</h2>
-    <p class="lede">Numbers from official sources, checked 28 Nov 2026. During an active event, confirm on the provincial emergency page.</p>
-    <div class="grid">
-      <div class="card urgent">
-        <h3>Report a wildfire</h3>
-        <ul>
-          <li><span class="who">Alberta Wildfire</span><a class="tel" href="tel:3103473">310-FIRE (3473)</a><small>Toll free, 24/7. Wildfire info line: 1-866-394-3473</small></li>
-          <li><span class="who">BC Wildfire Service</span><a class="tel" href="tel:18006635555">1-800-663-5555</a><small>Or *5555 from a cell phone</small></li>
-          <li><span class="who">Saskatchewan Public Safety Agency</span><a class="tel" href="tel:18006679660">1-800-667-9660</a><small>Or call 911</small></li>
-        </ul>
-      </div>
-      <div class="card blue">
-        <h3>Evacuee registration and support</h3>
-        <ul>
-          <li><span class="who">Canadian Red Cross registration</span><a class="tel" href="tel:18008636582">1-800-863-6582</a><small>Register your household once, when Red Cross supports your community</small></li>
-          <li><span class="who">Alberta 211</span><a class="tel" href="tel:211">211</a><small>24/7 community supports. Call, or text INFO to 211</small></li>
-          <li><span class="who">Alberta Supports Contact Centre</span><a class="tel" href="tel:18776449992">1-877-644-9992</a></li>
-          <li><span class="who">Alberta 24-hour emergency income support</span><a class="tel" href="tel:18666445135">1-866-644-5135</a><small>Edmonton area: 780-644-5135</small></li>
-          <li><span class="who">Saskatchewan evacuee support (SPSA)</span><a class="tel" href="tel:18555595502">1-855-559-5502</a></li>
-          <li><span class="who">BC Emergency Support Services</span><a class="tel" href="tel:18005859559">1-800-585-9559</a><small>Short-term food, lodging and prescription support</small></li>
-        </ul>
-      </div>
-      <div class="card blue">
-        <h3>Health</h3>
-        <ul>
-          <li><span class="who">Health Link Alberta</span><a class="tel" href="tel:811">811</a><small>24/7 nurse advice, including prescriptions and smoke health effects</small></li>
-          <li><span class="who">Poison &amp; Drug Information Service (PADIS)</span><a class="tel" href="tel:18003321414">1-800-332-1414</a></li>
-        </ul>
-      </div>
-      <div class="card violet">
-        <h3>Mental health and crisis</h3>
-        <ul>
-          <li><span class="who">9-8-8 Suicide Crisis Helpline</span><a class="tel" href="tel:988">988</a><small>Call or text, 24/7</small></li>
-          <li><span class="who">Hope for Wellness (First Nations, Inuit, Métis)</span><a class="tel" href="tel:18552423310">1-855-242-3310</a><small>Cree, Ojibway and Inuktitut on request</small></li>
-          <li><span class="who">Alberta Mental Health Help Line</span><a class="tel" href="tel:18773032642">1-877-303-2642</a><small>24/7</small></li>
-          <li><span class="who">Alberta Addiction Helpline</span><a class="tel" href="tel:18663322322">1-866-332-2322</a><small>24/7</small></li>
-          <li><span class="who">Kids Help Phone</span><a class="tel" href="tel:18006686868">1-800-668-6868</a><small>Or text CONNECT to 686868</small></li>
-        </ul>
-      </div>
+  <section id="sk">
+    <h2>Saskatchewan</h2>
+    <div class="cols">
+      <div class="card"><h3>Call</h3><ul>
+        <li><span class="who">Saskatchewan Public Safety Agency: report a wildfire</span><a class="tel" href="tel:18006679660">1-800-667-9660</a><small>Or call 911</small></li>
+        <li><span class="who">Saskatchewan evacuee support (SPSA)</span><a class="tel" href="tel:18555595502">1-855-559-5502</a></li>
+      </ul></div>
+      <div class="card"><h3>Online</h3><ul class="links">
+        <li><a href="https://www.saskpublicsafety.ca/" target="_blank" rel="noopener">Saskatchewan Public Safety Agency</a><small>Fire bans, evacuations, updates</small></li>
+      </ul></div>
     </div>
   </section>
 
-  <section id="resources">
-    <h2>Resources</h2>
-    <p class="lede">Official information to check before acting on anything posted on social media.</p>
-    <div class="grid">
-      <div class="card"><h3>Alberta</h3><ul class="links">
+  <section id="ab">
+    <h2>Alberta</h2>
+    <div class="cols">
+      <div class="card"><h3>Call</h3><ul>
+        <li><span class="who">Alberta Wildfire: report a wildfire</span><a class="tel" href="tel:3103473">310-FIRE (3473)</a><small>Toll free, 24/7. Wildfire info line: 1-866-394-3473</small></li>
+        <li><span class="who">Alberta 211</span><a class="tel" href="tel:211">211</a><small>24/7 community supports. Call, or text INFO to 211</small></li>
+        <li><span class="who">Alberta Supports Contact Centre</span><a class="tel" href="tel:18776449992">1-877-644-9992</a></li>
+        <li><span class="who">24-hour emergency income support</span><a class="tel" href="tel:18666445135">1-866-644-5135</a><small>Edmonton area: 780-644-5135</small></li>
+        <li><span class="who">Health Link</span><a class="tel" href="tel:811">811</a><small>24/7 nurse advice, including prescriptions and smoke health effects</small></li>
+        <li><span class="who">Poison &amp; Drug Information Service (PADIS)</span><a class="tel" href="tel:18003321414">1-800-332-1414</a></li>
+        <li><span class="who">Mental Health Help Line</span><a class="tel" href="tel:18773032642">1-877-303-2642</a><small>24/7</small></li>
+        <li><span class="who">Addiction Helpline</span><a class="tel" href="tel:18663322322">1-866-332-2322</a><small>24/7</small></li>
+      </ul></div>
+      <div class="card"><h3>Online</h3><ul class="links">
         <li><a href="https://www.alberta.ca/emergency" target="_blank" rel="noopener">Active emergency updates</a><small>Evacuation orders, important numbers, supports</small></li>
         <li><a href="https://www.alberta.ca/wildfire-status" target="_blank" rel="noopener">Alberta wildfire status map</a><small>Active wildfires, bans and restrictions</small></li>
-        <li><a href="https://emergencyregistration.alberta.ca/" target="_blank" rel="noopener">Evacuee registration</a><small>Online with Alberta.ca account, or in person at a reception centre</small></li>
+        <li><a href="https://emergencyregistration.alberta.ca/" target="_blank" rel="noopener">Evacuee registration</a><small>Online with an Alberta.ca account, or in person at a reception centre</small></li>
         <li><a href="https://www.albertahealthservices.ca/news/Page14070.aspx" target="_blank" rel="noopener">AHS wildfire resources</a><small>Mental health, air quality, planning</small></li>
         <li><a href="https://ab.211.ca/" target="_blank" rel="noopener">ab.211.ca</a><small>Community services near you</small></li>
       </ul></div>
-      <div class="card"><h3>BC and Saskatchewan</h3><ul class="links">
+    </div>
+  </section>
+
+  <section id="bc">
+    <h2>British Columbia</h2>
+    <div class="cols">
+      <div class="card"><h3>Call</h3><ul>
+        <li><span class="who">BC Wildfire Service: report a wildfire</span><a class="tel" href="tel:18006635555">1-800-663-5555</a><small>Or *5555 from a cell phone</small></li>
+        <li><span class="who">BC Emergency Support Services</span><a class="tel" href="tel:18005859559">1-800-585-9559</a><small>Short-term food, lodging and prescription support</small></li>
+      </ul></div>
+      <div class="card"><h3>Online</h3><ul class="links">
         <li><a href="https://wildfiresituation.nrs.gov.bc.ca/dashboard" target="_blank" rel="noopener">BC wildfire situation dashboard</a></li>
         <li><a href="https://www2.gov.bc.ca/gov/content/safety/wildfire-status" target="_blank" rel="noopener">BC Wildfire Service</a><small>Fire info line: 1-888-336-7378</small></li>
-        <li><a href="https://www.saskpublicsafety.ca/" target="_blank" rel="noopener">Saskatchewan Public Safety Agency</a><small>Fire bans, evacuations, updates</small></li>
       </ul></div>
-      <div class="card"><h3>National</h3><ul class="links">
+    </div>
+  </section>
+
+  <section id="ca">
+    <h2>Across Canada</h2>
+    <div class="cols">
+      <div class="card"><h3>Call</h3><ul>
+        <li><span class="who">Canadian Red Cross registration</span><a class="tel" href="tel:18008636582">1-800-863-6582</a><small>Register your household once, when Red Cross supports your community</small></li>
+        <li><span class="who">9-8-8 Suicide Crisis Helpline</span><a class="tel" href="tel:988">988</a><small>Call or text, 24/7</small></li>
+        <li><span class="who">Hope for Wellness (First Nations, Inuit, Métis)</span><a class="tel" href="tel:18552423310">1-855-242-3310</a><small>Cree, Ojibway and Inuktitut on request</small></li>
+        <li><span class="who">Kids Help Phone</span><a class="tel" href="tel:18006686868">1-800-668-6868</a><small>Or text CONNECT to 686868</small></li>
+      </ul></div>
+      <div class="card"><h3>Online</h3><ul class="links">
         <li><a href="https://www.redcross.ca/" target="_blank" rel="noopener">Canadian Red Cross</a><small>Registration, recovery guides. Red Cross never sends links by text to receive funds</small></li>
         <li><a href="https://988.ca/" target="_blank" rel="noopener">988.ca</a></li>
         <li><a href="https://www.hopeforwellness.ca/" target="_blank" rel="noopener">hopeforwellness.ca</a><small>Online chat also available</small></li>
@@ -158,133 +132,7 @@ footer{padding:28px 0 40px;color:var(--page-mute);font-size:14px}
       </ul></div>
     </div>
   </section>
-
-  <section id="about">
-    <h2>About the project</h2>
-    <p class="lede">Built for the Climate Change + Health hackathon, Enterprise Square, Edmonton, 28 Nov 2026.</p>
-    <div class="brief">
-      <div class="card">
-        <h3>The problem</h3>
-        <p>In sudden wildfire evacuations the first 24 to 72 hours are critical, and formal services take time to mobilise. Evacuees, tourists and responders post urgent needs (shelter, chronic-care refills, medical aid, accessible transport) across many uncoordinated feeds. Offers are missed, resources are duplicated and relief is delayed.</p>
-      </div>
-      <div class="card">
-        <h3>Key insight</h3>
-        <p class="quote">Evacuees don't lack help. They lack a way to find it.</p>
-        <p>Evacuation is a human-support challenge under extreme time pressure, not only a logistics problem. Ember Relief Hub is a coordination layer: it puts the most vulnerable first, matches needs to nearby help, shows trustworthy information and reaches people who are not online.</p>
-      </div>
-      <div class="card">
-        <h3>What we heard (Climate Change + Health Action Talk, 27 Nov 2026)</h3>
-        <ul class="bul">
-          <li>The most urgent needs are simple: water, food, bathrooms, Wi-Fi and charging, a safe place to gather, reliable information.</li>
-          <li>People without vehicles, seniors, people with disabilities or health needs, and Indigenous and remote communities are most affected.</li>
-          <li>Mutual aid complements formal emergency services. It does not replace them.</li>
-          <li>Support must continue after public attention fades, into longer-term trauma and recovery.</li>
-          <li>Technology can help and exclude, so non-digital pathways are needed.</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h3>How the board responds</h3>
-        <table>
-          <thead><tr><th>Feature</th><th>Status</th></tr></thead>
-          <tbody>
-            <tr><td>Posts from social channels read automatically into needs and offers, with a live feed</td><td class="ok">On the board</td></tr>
-            <tr><td>Priority queue ranked by urgency, health, and how hard the community is to reach, with "why it's ranked here"</td><td class="ok">On the board</td></tr>
-            <tr><td>Coordinated matching: needs and offers paired for the best result across everyone, not first come, first served</td><td class="ok">On the board</td></tr>
-            <tr><td>Helpers accept or decline suggested matches; the person who asked confirms</td><td class="ok">On the board</td></tr>
-            <tr><td>Medical needs (oxygen, dialysis, stretcher) sent to formal services, never to volunteers</td><td class="ok">On the board</td></tr>
-            <tr><td>Possibly offline areas: no reports, may need checking</td><td class="ok">On the board</td></tr>
-            <tr><td>Proxy submissions ("posting for someone who isn't online")</td><td class="ok">On the board</td></tr>
-            <tr><td>Spam reports; unclear posts tagged "Unverified"</td><td class="ok">On the board</td></tr>
-            <tr><td>Print and read-aloud view of offers for reception centres</td><td class="plan">Next</td></tr>
-            <tr><td>Phone and SMS intake</td><td class="plan">Next</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <section id="research">
-    <h2>Research and data</h2>
-    <p class="lede">Wildfire Collective Hackathon mutual-aid dataset, release dated 24 Nov 2026: 208 rows and 29 columns, one row per public Reddit post or comment, YouTube video, news article or web page, across 8 wildfire events (2021–2026). De-identified; no source text or links.</p>
-    <div class="brief">
-      <div class="card">
-        <h3>What the posts are doing</h3>
-        <div class="bars" id="dirBars"></div>
-        <h3 style="margin-top:14px">How urgent</h3>
-        <div class="bars" id="urgBars"></div>
-      </div>
-      <div class="card">
-        <h3>Health needs are nearly invisible</h3>
-        <p>Rows whose main aid type is health or accessibility, compared with the most common main type:</p>
-        <div class="bars" id="aidBars"></div>
-        <p style="margin-top:10px">This is itself a finding: health and mobility needs are buried or missing on social media, which is why the board weights them first and flags quiet areas.</p>
-      </div>
-      <div class="card">
-        <h3>Other observations</h3>
-        <ul class="bul">
-          <li>Jasper 2024 dominates: 125 of 208 rows.</li>
-          <li>Platforms: Reddit 147, YouTube 30, news 26, web 5.</li>
-          <li>36 of the 38 ongoing-recovery rows are from Jasper: help is still needed long after the fire.</li>
-          <li>Destination region is unspecified on 137 rows and origin on 82, so location is coarse (community level).</li>
-          <li>The labels classify rows but do not rank them. Prioritisation is our layer.</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h3>Other data sources</h3>
-        <ul class="bul">
-          <li>National Burned Area Composite (NBAC) fire perimeters, Natural Resources Canada</li>
-          <li>Canadian Geographical Names Database (community locations)</li>
-          <li>Map tiles by Esri; OpenStreetMap contributors</li>
-        </ul>
-        <p class="cite" style="margin-top:10px"><b>Cite as:</b> Wildfire Collective Hackathon mutual-aid dataset, release dated Nov 24, 2026, naming the event_id values used.</p>
-      </div>
-    </div>
-  </section>
-
-  <section id="privacy">
-    <h2>Limitations and privacy</h2>
-    <div class="brief">
-      <div class="card">
-        <h3>Limitations</h3>
-        <ul class="bul">
-          <li>Small sample (208 rows): results are indicative, not statistical.</li>
-          <li>Only relevance was validated (32 hand-labelled records). Urgency, aid type, actor and beneficiary are unvalidated model output.</li>
-          <li>Facebook and TikTok are not in the data, so real-world activity is understated.</li>
-          <li>Summerland 2026 has no fire perimeter, so spatial joins return nothing for it.</li>
-          <li>Burned-area perimeters are historical (NBAC); a live version would use a current perimeter feed.</li>
-          <li>Community coordinates are approximate; use distance bands, not exact kilometres.</li>
-          <li>The posts, needs and offers on the board are synthetic, generated for the demo. The fire perimeter and community locations are real (Northern Saskatchewan, 2025).</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h3>Privacy and data use</h3>
-        <ul class="bul">
-          <li>No re-identification of anyone. Rows are never traced to source accounts or posts.</li>
-          <li>The paraphrase column is a model-written summary, labelled "AI summary" wherever it is shown.</li>
-          <li>The data is not used to evaluate, score or make decisions about individual people.</li>
-          <li>Any row still containing a name, address or contact details is reported and removed.</li>
-          <li>Location is coarse by default (community, not address) and opt-in; helpers see an approximate area only.</li>
-          <li>Findings are shared only in aggregated or de-identified form.</li>
-        </ul>
-      </div>
-    </div>
-  </section>
 </main>
-
-<footer class="wrap">Phone numbers checked against official government, health-authority and Red Cross pages on 28 Nov 2026. They can change during an event; always confirm with the current provincial emergency page.</footer>
-
-<script>
-{
-  const bars = (id, rows, total, hl = []) => {
-    const max = Math.max(...rows.map(r => r[1]));
-    document.getElementById(id).innerHTML = rows.map(([label, n]) =>
-      `<div class="bar${hl.includes(label) ? ' hl' : ''}"><span>${label}</span><i style="width:${Math.max(1, n / max * 100)}%"></i><span>${n}</span></div>`).join('');
-  };
-  bars('dirBars', [['Reports on aid', 89], ['Request', 43], ['Offer', 39], ['Coordination', 32], ['Both', 5]]);
-  bars('urgBars', [['Short term', 94], ['Immediate', 68], ['Ongoing recovery', 38], ['Not applicable', 8]]);
-  bars('aidBars', [['Accommodation', 45], ['Chronic-care medication', 5], ['Medical / health', 3], ['Accessible transport', 0], ['Mobility / disability', 0]], 208,
-    ['Chronic-care medication', 'Medical / health', 'Accessible transport', 'Mobility / disability']);
-}
-</script>
+<footer class="wrap">Phone numbers can change during an event. Always confirm with the current provincial emergency page.</footer>
 </body>
 </html>

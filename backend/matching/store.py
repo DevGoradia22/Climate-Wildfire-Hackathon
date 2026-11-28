@@ -20,6 +20,8 @@ _reviews: Dict[str, ReviewItem] = {}
 _posts: Dict[str, Post] = {}  # original post text, so people can check an unverified parse
 _declined: Set[Tuple[str, str]] = set()  # (need_id, offer_id) pairs a helper said no to
 _reports: Counter = Counter()  # item id -> spam reports received
+_helpers: Dict[str, str] = {}  # need id -> name of whoever said "I'll help" or accepted
+_log: List[dict] = []  # completed requests, oldest first
 
 # FastAPI runs requests in parallel threads. Hold this lock for any read-plan-write
 # sequence (matching, compare, escalate), or two runs can hand out the same capacity.
@@ -35,6 +37,8 @@ def reset() -> None:
     _posts.clear()
     _declined.clear()
     _reports.clear()
+    _helpers.clear()
+    _log.clear()
 
 
 def add_post(post: Post) -> Post:
@@ -44,6 +48,27 @@ def add_post(post: Post) -> Post:
 
 def get_post(post_id: Optional[str]) -> Optional[Post]:
     return _posts.get(post_id) if post_id else None
+
+
+def set_helper(need_id: str, name: Optional[str]) -> None:
+    if name:
+        _helpers[need_id] = name
+    else:
+        _helpers.pop(need_id, None)
+
+
+def get_helper(need_id: str) -> Optional[str]:
+    return _helpers.get(need_id)
+
+
+def add_log(entry: dict) -> dict:
+    _log.append(entry)
+    return entry
+
+
+def list_log(event_id: str) -> List[dict]:
+    """Completed requests for this event, newest first."""
+    return [e for e in reversed(_log) if e["event_id"] == event_id]
 
 
 def decline(need_id: str, offer_id: str) -> None:
