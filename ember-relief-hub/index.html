@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember Relief Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="headrow">
+    <h1 id="headline">Loading the board…</h1>
+    <div class="hbtns">
+      <a class="hlink" href="info.html">Contacts &amp; resources</a>
+      <button id="live" aria-pressed="true"><span class="dot"></span><span id="liveTxt">Live feed on</span></button>
+      <details class="smenu" id="smenu">
+        <summary>Board status <span class="chev" aria-hidden="true">▾</span></summary>
+        <div class="smenu-panel" id="stats" role="menu"></div>
+      </details>
+    </div>
+  </div>
+</header>
+
+<div class="app">
+  <section class="mapcol" aria-label="Map">
+    <div id="map"></div>
+    <p class="pickhint" id="pickhint" hidden><span id="pickTxt">Click the map to set the location</span> <button id="pickCancel" type="button">Cancel</button></p>
+  </section>
+
+  <aside class="panel">
+    <form class="helper" id="helper" aria-label="Helper filters">
+      <div class="fh"><h2>I can help with</h2><button type="button" id="catAll" class="link">Select all</button></div>
+      <div class="chips" id="chips"></div>
+      <div class="frow">
+        <label>Near<select id="near"></select></label>
+        <label class="grow">Within <output id="distOut">100 km</output><input type="range" id="dist" min="5" max="300" step="5" value="100"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="hideClaimed" checked> Hide requests someone already claimed</label>
+    </form>
+
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tabQ" aria-selected="true" aria-controls="paneQ">Action queue <span class="count" id="qCount"></span></button>
+      <button role="tab" id="tabU" aria-selected="false" aria-controls="paneU">Live updates <span class="count" id="uCount"></span></button>
+      <button role="tab" id="tabZ" aria-selected="false" aria-controls="paneZ">Possibly offline <span class="count dead" id="zCount"></span></button>
+    </div>
+
+    <div id="paneQ" role="tabpanel" aria-labelledby="tabQ">
+      <div id="viewbar"></div>
+      <div class="qhead">
+        <p class="hint">Highest health priority first. Requests no helper has opened move up; ones many helpers already opened move down.</p>
+        <label class="sr" for="sort">Sort</label>
+        <select id="sort"><option value="smart">Smart rank</option><option value="prio">Priority only</option><option value="near">Nearest first</option><option value="new">Newest first</option></select>
+      </div>
+      <div class="follow"><label class="check"><input type="checkbox" id="follow"> Follow the map: requests in the current map view go first</label><span id="followTxt" class="muted"></span></div>
+      <div id="queue" class="list"></div>
+      <details class="box">
+        <summary>Post a request (evacuee view)</summary>
+        <form id="rform">
+          <label for="rtext">What do you need?</label>
+          <textarea id="rtext" required placeholder="e.g. Need a ride to the Edson reception centre for my mom, she uses a walker"></textarea>
+          <div class="frow"><label>Where are you?<select id="rtown"></select></label><button class="primary" type="submit">Post to the hub</button></div>
+        </form>
+      </details>
+    </div>
+
+    <div id="paneZ" role="tabpanel" aria-labelledby="tabZ" hidden>
+      <p class="hint" style="margin-bottom:10px">Places where people live but no requests are coming in, and signal may be down. Open one for details and actions.</p>
+      <div id="zones" class="list"></div>
+    </div>
+
+    <div id="paneU" role="tabpanel" aria-labelledby="tabU" hidden>
+      <div id="uviewbar"></div>
+      <form id="uform" class="box pad">
+        <h2>What's happening near you?</h2>
+        <div class="frow">
+          <label>Type<select id="utype"></select></label>
+          <label>Location<select id="uloc"></select></label>
+        </div>
+        <textarea id="utext" required placeholder="e.g. Smoke getting thick on Hwy 16 near Obed, traffic slowed"></textarea>
+        <div class="frow"><button class="primary" type="submit">Post update</button><span class="muted" id="ulocTxt"></span></div>
+      </form>
+      <div id="updates" class="list"></div>
+    </div>
+  </aside>
+</div>
+
+<div id="toast" role="status" hidden><span id="toastTxt"></span><button id="toastBtn" type="button" hidden>Undo</button></div>
+<p class="sr" id="announce" aria-live="polite"></p>
+
+<script src="vendor/leaflet.js"></script>
+<script src="data/mock-feed.js"></script>
+<script src="data/map-layers.js"></script>
+<script src="parser.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
