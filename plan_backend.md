@@ -4,6 +4,10 @@ Read this whole file before writing code. If you are an AI agent: you are workin
 **either Person A or Person B**. Ask the human which one if it is not stated. Work only on
 that person's tasks and files.
 
+**Before your first edit**, run `git branch --show-current`. If it says `main`, create your
+branch first (`git checkout -b backend-a` or `git checkout -b backend-b`). Never commit to
+`main`. All work reaches `main` through a pull request (see section 8).
+
 ## 1. What we are building
 
 Messy wildfire-evacuation posts from many channels come in → they are parsed into
@@ -37,7 +41,12 @@ hosts). Code should work for any `event_id`, but tune and test on this one.
    use them unless you add a cited source.
 6. **Do not edit files you don't own** (table below). If you need a contract change, stop
    and ask both humans.
-7. Run `pytest` before every push. `tests/test_contract.py` must keep passing.
+7. **Don't write test files** (no new files under `tests/`); there isn't time. Instead,
+   verify every task yourself before marking it done: run the function on real inputs
+   from the data, call each endpoint with `curl` or `/docs` against a running server, try
+   the edge cases listed in your task, and check the output by eye. Use throwaway
+   commands or a scratch script outside the repo. Report what you ran and what came back.
+   The existing `tests/test_contract.py` must still pass (`pytest`, under 2 seconds).
 
 ## 3. Setup
 
@@ -67,10 +76,8 @@ Code must run on Python 3.9 (use `Optional[...]` / `List[...]` from `typing`, no
 | `backend/routes_ingest.py` | A | |
 | `backend/static/` (new) | A | Simplified geojson. Keep it **out of `data/`** (data/ is LFS) |
 | `scripts/` (new) | A | |
-| `tests/test_ingest.py`, `tests/test_geo.py` (new) | A | |
 | `backend/matching/` (store.py, plus new files) | B | `need_counts` signature frozen |
 | `backend/routes_match.py` | B | |
-| `tests/test_matching.py` (new) | B | |
 
 ### Cross-owner functions (frozen signatures)
 
@@ -103,8 +110,9 @@ Community names everywhere are the `community` column of `data/communities.csv`
   exposure: inside_or_adjacent 1.0, 0-25km 0.75, 25-100km 0.4, 100-200km 0.2, unknown 0.5;
   remoteness: km to the nearest `host` community of the same event, divided by 400,
   capped at 1. Hosts themselves score remoteness 0.
-- Tests (`tests/test_geo.py`): Creighton is evacuated in sk_2025_north; Summerland
-  `in_fire_zone` is `None`; barrier is in [0,1]; tier is symmetric.
+- Verify by hand: Creighton is evacuated in sk_2025_north; Summerland `in_fire_zone` is
+  `None`; barrier is in [0,1] for every community; tier(a,b) == tier(b,a); Prince Albert
+  (host) has remoteness 0.
 - **Push A1 by about 10:30** so B gets real values.
 
 ### A2. Synthetic feed (`backend/ingest/feed.py` + a generator module)
@@ -173,7 +181,7 @@ Community names everywhere are the `community` column of `data/communities.csv`
   `add_offer`, `get_*`, `remaining_capacity(offer_id)`, `reset()`, and
   `need_counts(event_id)` (frozen signature, A calls it).
 - `seed(event_id, n)`: pulls n posts through `next_post` + `parse` and adds the results.
-  Use it for tests and to start the demo with data.
+  Use it for your hand checks and to start the demo with data.
 
 ### B2. Routing before matching
 - Need with any flag in `ESCALATE_FLAGS` → status `escalated`, a `ReviewItem(reason="clinical_escalation")`,
@@ -229,15 +237,16 @@ Keep the weights in one dict at the top of the file so they are easy to tune.
   matching → return `{post, items, new_matches}`. This is the live "new post arrives" effect.
 - `POST /reset?event_id=&seed=` → clear and seed for a clean demo.
 
-### B7. Tests (`tests/test_matching.py`)
+### B7. Verify by hand (no test files)
+Build these small cases in a scratch script and check the results:
 - Escalate flag → never matched.
 - Household of 4 never matched to an offer with capacity 3.
-- Offer in the fire zone never matched (monkeypatch `geo.in_fire_zone`).
+- Offer in the fire zone never matched (temporarily replace `geo.in_fire_zone` in the script).
 - Optimal serves ≥ as many health needs as greedy on a hand-built case where greedy
   wastes the only accessible vehicle on a non-health need.
 
-Until A1 lands, B's geo calls use the stubs. Write tests with `monkeypatch` on `geo.*`
-so they don't depend on A's data.
+Until A1 is merged, B's geo calls use the stubs (every pair is "far", barrier 0.5,
+nothing in the fire zone). Replace `geo.*` in your scratch script to check those rules.
 
 ## 7. Timeline
 
@@ -245,16 +254,46 @@ so they don't depend on A's data.
 |---|---|---|
 | by 10:30 | A1 geo pushed | B1 store, B2 routing, B3 rules |
 | 12:00 merge | A2 feed + A3 keyword parser | B4 score, B5 optimal + greedy + reasons |
-| 2:00 | A3 accuracy, A4 quiet + map, A5 insights, A6 routes | B5 compare, B6 routes, B7 tests |
+| 2:00 | A3 accuracy, A4 quiet + map, A5 insights, A6 routes | B5 compare, B6 routes, B7 checks |
 | 2:30 merge | optional model parser | tune weights on the demo seed |
 | 3:00 | frozen: integration with frontend, bug fixes only | same |
 
 If time runs short, drop in this order: model parser → `/equity` → `/insights/*` →
 greedy comparison. Never drop: escalation, quiet communities, the synthetic label.
 
-## 8. Git
+## 8. Git: branch, then pull request. Agents follow this even if the human forgets
 
-- Branches: `backend-a` and `backend-b`. Merge into `main` at 12:00 and 2:30 (and whenever
-  A1 is ready). Pull `main` into your branch right after each merge.
-- Before pushing: `pytest` passes and `uvicorn backend.app:app` starts.
-- Commit style: `type(scope): description`, lowercase, e.g. `feat(geo): load community bands`.
+1. Work only on your branch: `backend-a` (Person A) or `backend-b` (Person B). Never
+   commit to or push `main`.
+2. Commit small and often. One-line Conventional Commit messages, lowercase, imperative:
+   `feat(geo): load community bands and fire zone`, `feat(matching): add milp optimal matcher`,
+   `fix(parser): match longest community name first`.
+3. Before each push: `pytest` passes, `uvicorn backend.app:app` starts, and your hand
+   checks for the tasks done so far gave the expected output.
+4. Push and open a PR into `main`:
+   ```bash
+   git push -u origin backend-a
+   gh pr create --base main --title "feat(ingest): geo helpers (A1)" --body "What changed, how it was checked"
+   ```
+   Open a PR when: A1 is done (about 10:30, B needs it), at 12:00, and at 2:30. If a PR from
+   your branch is already open, just push; it updates itself.
+5. The other person skims the PR and merges it (squash). Right after any merge, both
+   update: `git checkout <your-branch> && git pull origin main`.
+6. If a merge conflicts in a file you don't own, stop and ask the humans. Don't resolve it
+   by editing their file.
+
+## 9. Can A and B work independently?
+
+Yes, from minute one. The stubs make every cross-call return a valid placeholder, so
+neither person ever waits. What the stubs hide until the other half is merged:
+
+| B needs from A | Until merged, B sees | Effect |
+|---|---|---|
+| `geo.*` (A1) | every pair "far", barrier 0.5, nothing in the fire zone | Scores look flat, fire-zone rule never triggers. **Why A1 ships first (10:30).** |
+| `next_post` / `parse` (A2–A3) | the same insulin post every tick | `/tick` and `seed` work but are repetitive. Hand-build Needs/Offers meanwhile. |
+
+| A needs from B | Until merged, A sees | Effect |
+|---|---|---|
+| `need_counts` (B1) | `{}` | Every exposed community shows as quiet. Fine for building the endpoint. |
+
+The real end-to-end demo only works after the 12:00 merge. Check it right after that merge.
